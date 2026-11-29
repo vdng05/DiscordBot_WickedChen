@@ -196,7 +196,7 @@ def build_members_embed(clan: Dict[str, Any], members: List[Dict[str, Any]], pag
             title_tag = f" • 【 {m['custom_title']} 】" if m.get("custom_title") else ""
             lines.append(
                 f"`#{idx:02d}` {badge} <@{m['user_id']}> **({r_name})**{title_tag}\n"
-                f"   ┗ 🏆 Cống hiến: **{m['contribution_points']}** • 🔥 Chuỗi Streak: **{m.get('checkin_streak', 0)} ngày**"
+                f"   ┗ 🏆 Cống hiến: **{m['contribution_points']}**"
             )
         desc = f"📊 Tổng cộng: **{len(filtered)}** thành viên {f'(Bộ lọc: {Ranks.NAMES.get(rank_filter)})' if rank_filter else ''}\n\n" + "\n\n".join(lines)
     else:

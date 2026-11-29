@@ -137,7 +137,7 @@ PRAGMA synchronous = NORMAL;
 - `/clan logs [trang]`: Nhật ký hoạt động nội bộ gần đây kèm mốc thời gian tương đối của Discord (`<t:timestamp:R>`).
 
 ### 4.5. Nhóm E: Hoạt Động Gắn Kết & Thách Đấu
-- `/clan checkin`: Điểm danh mỗi ngày (reset lúc 00:00 giờ Việt Nam). Thưởng **+30 EXP băng**, **+10 Điểm cống hiến** và **+15 Xu Linh Thú**. Đạt chuỗi cá nhân 7 ngày liên tiếp thưởng thêm **+50 EXP**. Khi băng đạt **≥ 2 người điểm danh/ngày**, **Chuỗi Lửa Băng (`clan_streak`)** tăng +1 và tự động đồng bộ lên biệt danh các thành viên đang bật Lửa Streak.
+- `/clan checkin`: Điểm danh mỗi ngày (reset lúc 00:00 giờ Việt Nam). Thưởng **+30 EXP băng**, **+10 Điểm cống hiến** và **+15 Xu Linh Thú**. Khi băng đạt **≥ 2 người điểm danh/ngày**, **Chuỗi Lửa Băng (`clan_streak`)** tăng +1 (mốc 7 ngày thưởng thêm **+50 EXP**) và tự động đồng bộ lên biệt danh các thành viên đang bật Lửa Streak.
 - `/clan party`: Mở trung tâm **Thách Đấu & Lập Kèo**:
   - **Gửi Thư Thách Đấu:** Chọn 1 băng đối thủ (hoặc tất cả các băng trong server — chỉ `LEADER`/`CO_LEADER`, cooldown 12 giờ/lần để chống spam ping), nhập Tựa Game, Thể Thức, Thời Gian và Nội Dung qua Modal; băng nhận có nút **Chấp Nhận Thách Đấu** / **Từ Chối Lịch Sự**.
   - **Lập Kèo Nội Bộ (LFG):** Rủ anh em cùng băng lập team chơi game kèm nút **Tham Gia**, **Dự Bị**, **Rút Lui**, **Chốt / Đóng Kèo** và tự động nhắc trước 10 phút.

@@ -430,7 +430,7 @@ def generate_clan_hub_image(
         pills = [
             ("⭐ CẤP ĐỘ", f"Lv.{level} ({lvl_info['title']})", (255, 204, 0)),
             ("👥 SĨ SỐ", f"{member_count}/{lvl_info['max_members']} Thành Viên", (100, 220, 255)),
-            ("🔥 STREAK", f"{clan.get('checkin_streak', 0)} Ngày Liên Tiếp", (255, 100, 130))
+            ("🔥 STREAK BĂNG", f"{clan.get('clan_streak', 0)} Ngày", (255, 100, 130))
         ]
         start_x = 200
         pill_w = 210
@@ -804,7 +804,7 @@ def generate_clan_wallpaper(
         ("🏆 CẤP BĂNG", f"Cấp {clan.get('level', 1)} ({lvl_info['title']})", (255, 204, 0)),
         ("👥 QUÂN SỐ", f"{len(members)} / {lvl_info['max_members']} Thành Viên", (100, 220, 255)),
         ("⭐ TỔNG EXP", f"{clan.get('exp', 0):,} EXP", (255, 120, 180)),
-        ("🔥 CHUỖI STREAK", f"{clan.get('checkin_streak', 0)} Ngày", (255, 150, 70))
+        ("🔥 CHUỖI LỬA BĂNG", f"{clan.get('clan_streak', 0)} Ngày", (255, 150, 70))
     ]
     sx = 320
     for lbl, val, col in stats:

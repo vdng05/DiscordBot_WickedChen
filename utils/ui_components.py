@@ -215,9 +215,6 @@ async def perform_daily_checkin(db: Any, guild_id: int, user_id: int, expected_c
     new_streak = (prev_streak + 1) if last_date == yesterday else 1
 
     clan_exp_to_add = EXP_REWARDS.CHECKIN_EXP
-    is_streak_7 = (new_streak % 7 == 0)
-    if is_streak_7:
-        clan_exp_to_add += EXP_REWARDS.CHECKIN_STREAK_7_BONUS_EXP
 
     # Buff thụ động từ Linh Thú Băng (nếu không bị đói/buồn về 0)
     pet = await db.get_clan_pet(clan["clan_id"])
@@ -232,6 +229,11 @@ async def perform_daily_checkin(db: Any, guild_id: int, user_id: int, expected_c
     updated = await db.update_checkin(guild_id, user_id, today, new_streak)
     if updated == 0:
         return {"ok": False, "error": "ℹ️ Hôm nay bạn đã điểm danh rồi! Hãy quay lại sau 00:00 (giờ Việt Nam)."}
+
+    clan_streak_res = await db.record_clan_daily_checkin_streak(clan["clan_id"], today, yesterday, min_members=2)
+    is_streak_7 = bool(clan_streak_res["streak_updated"] and clan_streak_res["clan_streak"] % 7 == 0)
+    if is_streak_7:
+        clan_exp_to_add += EXP_REWARDS.CHECKIN_STREAK_7_BONUS_EXP
 
     await db.add_clan_exp(clan["clan_id"], clan_exp_to_add, clan_exp_to_add)
     if pet:
@@ -249,8 +251,6 @@ async def perform_daily_checkin(db: Any, guild_id: int, user_id: int, expected_c
         await db.add_clan_exp(clan["clan_id"], daily_res["reward_exp"], daily_res["reward_exp"])
         if pet:
             await db.add_pet_coins(clan["clan_id"], daily_res["reward_coins"])
-
-    clan_streak_res = await db.record_clan_daily_checkin_streak(clan["clan_id"], today, yesterday, min_members=2)
 
     return {
         "ok": True,
@@ -1659,8 +1659,7 @@ class ClanInfoView(SafeView):
             interaction,
             content=(
                 f"🎉 **Điểm danh thành công!**\n"
-                f"• Chuỗi cá nhân: **{res['new_streak']} ngày** {streak_note}\n"
-                f"• {clan_st_line}\n"
+                f"• {clan_st_line} {streak_note}\n"
                 f"• Băng nhận: **+{res['clan_exp_to_add']} EXP** • Cá nhân nhận: **+{res['contribution']} Điểm cống hiến**"
             ),
             delay=6
@@ -2858,7 +2857,7 @@ async def return_to_hub(interaction: discord.Interaction, user: Any, bot: Any):
             f"Xin chào <@{user.id}>!\n\n"
             f"🏰 Băng đảng: **[{clan['tag']}] {clan['name']}**\n"
             f"🎖️ Chức vụ: **{RANK_NAMES.get(clan.get('rank'), clan.get('rank', 'Thành viên'))}**\n"
-            f"⭐ Điểm cống hiến: **{clan.get('contribution_points', 0)}** • Chuỗi điểm danh: **{clan.get('checkin_streak', 0)} ngày**\n\n"
+            f"⭐ Điểm cống hiến: **{clan.get('contribution_points', 0)}** • 🔥 Chuỗi Lửa Băng: **{clan.get('clan_streak', 0)} ngày**\n\n"
             "👉 *Bấm các nút bên dưới để thao tác nhanh bằng 1-click mà không cần nhớ lệnh:*"
         )
         color = discord.Color.gold()
@@ -5545,8 +5544,7 @@ class ClanMissionHubView(SafeView):
             interaction,
             content=(
                 f"🎉 **Điểm danh thành công!**\n"
-                f"• Chuỗi cá nhân: **{res['new_streak']} ngày** {streak_note}\n"
-                f"• {clan_st_line}\n"
+                f"• {clan_st_line} {streak_note}\n"
                 f"• Băng nhận: **+{res['clan_exp_to_add']} EXP**{pet_note} • Cá nhân: **+{res['contribution']} Cống hiến**"
             ),
             delay=6

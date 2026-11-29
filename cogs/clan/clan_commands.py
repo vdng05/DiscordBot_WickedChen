@@ -103,8 +103,8 @@ class ClanHelpView(discord.ui.View):
                 title="📖 CƠ CHẾ HỆ THỐNG & BẢNG CẤP ĐỘ (EXP / UNLOCK)",
                 description=(
                     "**1. Cách Kiếm EXP, Xu Linh Thú & Chuỗi Lửa Băng:**\n"
-                    "• **Điểm danh hằng ngày (`/clan checkin`):** +30 EXP băng, +10 Cống hiến & +15 Xu Linh Thú. Chuỗi cá nhân 7 ngày thưởng thêm **+50 EXP** *(reset 00:00 giờ VN, tối đa 1 lần/ngày/người)*.\n"
-                    "• **🔥 Chuỗi Lửa Băng (`🔥 N` trên biệt danh):** Khi băng có **≥ 2 người điểm danh/ngày**, `Chuỗi Lửa Băng` tăng +1. Thành viên tự bật/tắt nút **`🔥 Lửa Streak`** trong **Hồ Sơ Băng** để gắn hậu tố ` 🔥 N` sau tên gốc *(bảo toàn tên gốc, giới hạn 32 ký tự)*.\n"
+                    "• **Điểm danh hằng ngày (`/clan checkin`):** +30 EXP băng, +10 Cống hiến & +15 Xu Linh Thú *(reset 00:00 giờ VN, tối đa 1 lần/ngày/người)*.\n"
+                    "• **🔥 Chuỗi Lửa Băng (`🔥 N` trên biệt danh):** Khi băng có **≥ 2 người điểm danh/ngày**, `Chuỗi Lửa Băng` tăng +1 (mốc 7 ngày thưởng thêm **+50 EXP**). Thành viên tự bật/tắt nút **`🔥 Lửa Streak`** trong **Hồ Sơ Băng** để gắn hậu tố ` 🔥 N` sau tên gốc *(bảo toàn tên gốc, giới hạn 32 ký tự)*.\n"
                     "• **Chat kênh riêng băng:** +5 EXP băng & +1 Cống hiến (tin nhắn từ 5 ký tự, cooldown 60 giây).\n"
                     "• **Ngồi Voice Co-op:** Từ 2 thành viên cùng băng ngồi chung Voice (trừ kênh AFK) mỗi 5 phút nhận **+15 EXP** & **+3 Cống hiến**.\n"
                     "• **Nhiệm Vụ Ngày & Tuần:** Mở **`🎯 Nhiệm Vụ & Điểm Danh`** trong `/clan hub` (hoặc `/clan quests`) để nhận thêm **EXP + Xu Linh Thú**.\n"
@@ -865,16 +865,12 @@ class ClanCommands(commands.Cog):
             color=discord.Color.green(),
             timestamp=datetime.now()
         )
-        embed.add_field(
-            name="📅 Chuỗi Cá Nhân",
-            value=f"**{res['new_streak']}** ngày {'🎁 *(Thưởng +50 EXP mốc 7 ngày!)*' if res['is_streak_7'] else ''}",
-            inline=True
-        )
         clan_st = res.get("clan_streak", 0)
         cnt_today = res.get("daily_checkin_count", 0)
+        streak_7_note = " 🎁 *(Thưởng +50 EXP mốc 7 ngày!)*" if res["is_streak_7"] else ""
         embed.add_field(
             name="🔥 Chuỗi Lửa Băng",
-            value=f"🔥 **{clan_st} ngày** " + ("*(Vừa tăng!)*" if res.get("clan_streak_updated") else f"*(Hôm nay: {cnt_today}/2 người)*"),
+            value=f"🔥 **{clan_st} ngày** " + ("*(Vừa tăng!)*" if res.get("clan_streak_updated") else f"*(Hôm nay: {cnt_today}/2 người)*") + streak_7_note,
             inline=True
         )
         embed.add_field(name="🏰 EXP Băng Nhận Được", value=f"**+{res['clan_exp_to_add']}** EXP", inline=True)
@@ -1189,7 +1185,7 @@ class ClanCommands(commands.Cog):
                 f"Xin chào <@{interaction.user.id}>!\n\n"
                 f"🏰 Băng đảng: **[{clan['tag']}] {clan['name']}**\n"
                 f"🎖️ Chức vụ: **{RANK_NAMES.get(clan['rank'], clan['rank'])}**\n"
-                f"⭐ Điểm cống hiến: **{clan.get('contribution_points', 0)}** • Chuỗi điểm danh: **{clan.get('checkin_streak', 0)} ngày**\n\n"
+                f"⭐ Điểm cống hiến: **{clan.get('contribution_points', 0)}** • 🔥 Chuỗi Lửa Băng: **{clan.get('clan_streak', 0)} ngày**\n\n"
                 "👉 *Bấm các nút bên dưới để thao tác nhanh bằng 1-click mà không cần nhớ lệnh:*"
             )
             color = discord.Color.gold()

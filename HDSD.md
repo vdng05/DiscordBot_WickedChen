@@ -35,9 +35,9 @@ Mọi tính năng quan trọng đều được **model hóa 100% bằng nút b�
 
 ### 2. Điểm Danh & Lửa Streak Băng Đảng
 - Bấm **`[🎯 Nhiệm Vụ & Điểm Danh]`** ➔ **`[📅 Điểm Danh Hằng Ngày]`** (hoặc nút **`[📅 Điểm Danh Nhanh]`** trong Hồ Sơ Băng, hoặc gõ `/clan checkin`).
-- Mỗi ngày nhận ngay **+10 Điểm cống hiến cá nhân**, **+30 EXP băng** và **+15 Xu Linh Thú**. Chuỗi cá nhân 7 ngày liên tiếp thưởng thêm **+50 EXP**! *(Reset lúc 00:00 hằng ngày theo giờ Việt Nam)*.
+- Mỗi ngày nhận ngay **+10 Điểm cống hiến cá nhân**, **+30 EXP băng** và **+15 Xu Linh Thú** *(Reset lúc 00:00 hằng ngày theo giờ Việt Nam)*.
 - **🔥 Chuỗi Lửa Băng & Biệt Danh (`🔥 N`):**
-  - Khi băng có **tối thiểu 2 thành viên điểm danh trong ngày**, **Chuỗi Lửa Băng** (hiển thị ngay trong **Hồ Sơ Băng**, bắt đầu từ `0 ngày`) sẽ tăng lên +1.
+  - Khi băng có **tối thiểu 2 thành viên điểm danh trong ngày**, **Chuỗi Lửa Băng** (hiển thị ngay trong **Hồ Sơ Băng**, bắt đầu từ `0 ngày`) sẽ tăng lên +1 (mốc 7 ngày thưởng thêm **+50 EXP** cho băng).
   - Trong **Hồ Sơ Băng**, bấm nút **`[🔥 Lửa Streak: Đang Tắt / Đang Bật]`** để tự nguyện gắn hậu tố ` 🔥 N` vào sau biệt danh gốc *(kể cả thành viên mới vào băng khi bật lên cũng dùng chung chuỗi lửa hiện tại của băng)*.
   - Bot **tuyệt đối không cắt xén hay ghi đè tên gốc**; nếu tên + lửa vượt giới hạn 32 ký tự của Discord, bot sẽ giữ nguyên tên và báo rõ số ký tự cần tự rút gọn.
 
