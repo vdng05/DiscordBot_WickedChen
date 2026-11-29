@@ -1500,16 +1500,55 @@ class DatabaseManager:
                 return [dict(r) for r in await cur.fetchall()]
 
     async def get_outdated_streak_nick_clans(self) -> List[int]:
-        """Tìm các clan có thành viên đang bật Lửa Streak hoặc còn suffix cũ chưa khớp clan_streak hiện tại."""
+        """Tìm toàn bộ các clan có thành viên đang bật Lửa Streak hoặc còn suffix cũ để đối soát trực tiếp với Discord."""
         async with self.connect() as db:
             async with db.execute(
                 """
-                SELECT DISTINCT m.clan_id
-                FROM clan_members m
-                JOIN clans c ON c.clan_id = m.clan_id
-                WHERE (m.streak_nick_enabled = 1 AND c.clan_streak > 0 AND IFNULL(m.last_applied_suffix, '') != (' 🔥 ' || c.clan_streak) AND IFNULL(m.nick_warned_len, 0) = 0)
-                   OR (c.clan_streak = 0 AND m.last_applied_suffix IS NOT NULL)
+                SELECT DISTINCT clan_id
+                FROM clan_members
+                WHERE streak_nick_enabled = 1 OR last_applied_suffix IS NOT NULL
                 """
             ) as cur:
                 rows = await cur.fetchall()
                 return [int(r[0]) for r in rows]
+
+    async def reconcile_clan_streaks_on_startup(self, today_str: str, yesterday_str: str) -> List[int]:
+        """Đối soát lại clan_streak & daily_checkin_count theo dữ liệu điểm danh thực tế khi khởi động bot."""
+        changed_clans: List[int] = []
+        async with self.connect() as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute("SELECT clan_id, clan_streak, last_streak_date, daily_checkin_date, daily_checkin_count FROM clans") as cur:
+                clans = [dict(r) for r in await cur.fetchall()]
+            for c in clans:
+                cid = c["clan_id"]
+                async with db.execute(
+                    "SELECT COUNT(*) FROM clan_members WHERE clan_id = ? AND last_checkin_date = ?",
+                    (cid, today_str),
+                ) as c_cur:
+                    today_cnt = int((await c_cur.fetchone())[0])
+
+                cur_streak = int(c.get("clan_streak") or 0)
+                last_st = c.get("last_streak_date")
+                new_streak = cur_streak
+                new_last_st = last_st
+
+                if last_st not in (today_str, yesterday_str) and cur_streak > 0:
+                    new_streak = 0
+                if today_cnt >= 2 and new_last_st != today_str:
+                    new_streak = (new_streak + 1) if new_last_st == yesterday_str else 1
+                    new_last_st = today_str
+
+                if (
+                    c.get("daily_checkin_date") != today_str
+                    or int(c.get("daily_checkin_count") or 0) != today_cnt
+                    or new_streak != cur_streak
+                    or new_last_st != last_st
+                ):
+                    await db.execute(
+                        "UPDATE clans SET daily_checkin_date = ?, daily_checkin_count = ?, clan_streak = ?, last_streak_date = ? WHERE clan_id = ?",
+                        (today_str, today_cnt, new_streak, new_last_st, cid),
+                    )
+                    if new_streak != cur_streak:
+                        changed_clans.append(cid)
+            await db.commit()
+        return changed_clans
