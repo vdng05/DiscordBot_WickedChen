@@ -200,6 +200,16 @@ async def sync_member_streak_nick(
     return {"status": "UPDATED", "nick": target_nick, "suffix": suffix}
 
 
+async def _resolve_member(guild: discord.Guild, user_id: int) -> Optional[discord.Member]:
+    member = guild.get_member(user_id)
+    if member is not None:
+        return member
+    try:
+        return await guild.fetch_member(user_id)
+    except Exception:
+        return None
+
+
 async def sync_clan_streak_queue(bot: Any, clan_id: int):
     """Cập nhật tuần tự biệt danh các thành viên đang bật Streak Nick để tránh Rate Limit Discord."""
     clan = await bot.db.get_clan_by_id(clan_id)
@@ -211,7 +221,7 @@ async def sync_clan_streak_queue(bot: Any, clan_id: int):
     clan_streak = int(clan.get("clan_streak") or 0)
     rows = await bot.db.get_clan_streak_nick_members(clan_id)
     for row in rows:
-        member = guild.get_member(int(row["user_id"]))
+        member = await _resolve_member(guild, int(row["user_id"]))
         if not member:
             continue
         if int(row.get("streak_nick_enabled") or 0) == 1 and clan_streak > 0:
@@ -219,3 +229,15 @@ async def sync_clan_streak_queue(bot: Any, clan_id: int):
         elif row.get("last_applied_suffix"):
             await restore_original_nick(bot.db, member, disable_opt_in=False, reason="Đồng bộ tắt/reset lửa streak băng")
         await asyncio.sleep(1.2)
+
+
+async def restore_clan_streak_nicks(bot: Any, guild: discord.Guild, clan_id: int, reason: str = "Băng đảng giải tán"):
+    """Gỡ sạch hậu tố Lửa Streak cho toàn bộ thành viên trước khi xóa/giải tán băng."""
+    rows = await bot.db.get_clan_streak_nick_members(clan_id)
+    for row in rows:
+        if not row.get("last_applied_suffix"):
+            continue
+        member = await _resolve_member(guild, int(row["user_id"]))
+        if member:
+            await restore_original_nick(bot.db, member, disable_opt_in=True, reason=reason)
+            await asyncio.sleep(0.5)

@@ -262,6 +262,7 @@ async def perform_daily_checkin(db: Any, guild_id: int, user_id: int, expected_c
         "contribution": EXP_REWARDS.CHECKIN_CONTRIBUTION,
         "clan_streak_updated": clan_streak_res["streak_updated"],
         "clan_streak": clan_streak_res["clan_streak"],
+        "daily_checkin_count": clan_streak_res["daily_checkin_count"],
     }
 
 
@@ -1095,6 +1096,10 @@ class DisbandClanModal(SafeModal):
         clan_id = self.clan["clan_id"]
         guild = interaction.guild
 
+        # Gỡ hậu tố Lửa Streak cho toàn bộ thành viên trước khi xóa băng
+        from utils.streak_nick import restore_clan_streak_nicks
+        await restore_clan_streak_nicks(self.bot, guild, clan_id, reason="Giải tán băng")
+
         # 1. Xóa dữ liệu trong DB trước để tránh kích hoạt cảnh báo sai từ Gateway
         await self.bot.db.delete_clan(clan_id)
 
@@ -1638,11 +1643,24 @@ class ClanInfoView(SafeView):
         if res.get("clan_streak_updated") and self.bot:
             from utils.streak_nick import sync_clan_streak_queue
             asyncio.create_task(sync_clan_streak_queue(self.bot, self.clan_id))
+        elif res.get("clan_streak", 0) > 0 and self.bot:
+            st_state = await self.bot.db.get_member_streak_nick_state(interaction.guild_id, interaction.user.id)
+            if st_state and int(st_state.get("streak_nick_enabled") or 0) == 1:
+                from utils.streak_nick import sync_member_streak_nick
+                asyncio.create_task(sync_member_streak_nick(self.bot.db, interaction.user, self.clan_id, res["clan_streak"], notify_on_overflow=True))
+        clan_st = res.get("clan_streak", 0)
+        cnt_today = res.get("daily_checkin_count", 0)
+        clan_st_line = (
+            f"🔥 **Chuỗi Lửa Băng đã tăng lên {clan_st} ngày!** *(Đang đồng bộ lên biệt danh...)*"
+            if res.get("clan_streak_updated")
+            else f"🔥 Chuỗi Lửa Băng: **{clan_st} ngày** *(Hôm nay: {cnt_today}/2 người điểm danh)*"
+        )
         await auto_dismiss_notice(
             interaction,
             content=(
                 f"🎉 **Điểm danh thành công!**\n"
-                f"• Chuỗi streak: **{res['new_streak']} ngày** {streak_note}\n"
+                f"• Chuỗi cá nhân: **{res['new_streak']} ngày** {streak_note}\n"
+                f"• {clan_st_line}\n"
                 f"• Băng nhận: **+{res['clan_exp_to_add']} EXP** • Cá nhân nhận: **+{res['contribution']} Điểm cống hiến**"
             ),
             delay=6
@@ -4402,6 +4420,10 @@ class ForceDeleteConfirmView(SafeView):
         guild = interaction.guild
         clan = self.clan
 
+        # Gỡ hậu tố Lửa Streak cho toàn bộ thành viên trước khi buộc xóa băng
+        from utils.streak_nick import restore_clan_streak_nicks
+        await restore_clan_streak_nicks(self.bot, guild, clan["clan_id"], reason="Admin buộc xóa băng")
+
         # 1. Xóa DB trước để tránh kích hoạt cảnh báo sai từ Gateway
         await self.bot.db.delete_clan(clan["clan_id"])
 
@@ -4888,6 +4910,8 @@ class BotOwnerDeleteClanConfirmView(SafeView):
         await interaction.response.defer()
         guild = interaction.guild
         clan = self.clan
+        from utils.streak_nick import restore_clan_streak_nicks
+        await restore_clan_streak_nicks(self.bot, guild, clan["clan_id"], reason="Chủ Bot xóa băng")
         await self.bot.db.delete_clan_pet(clan["clan_id"])
         await self.bot.db.delete_clan(clan["clan_id"])
 
@@ -5503,13 +5527,26 @@ class ClanMissionHubView(SafeView):
         if res.get("clan_streak_updated") and self.bot:
             from utils.streak_nick import sync_clan_streak_queue
             asyncio.create_task(sync_clan_streak_queue(self.bot, self.clan["clan_id"]))
+        elif res.get("clan_streak", 0) > 0 and self.bot:
+            st_state = await self.bot.db.get_member_streak_nick_state(interaction.guild_id, interaction.user.id)
+            if st_state and int(st_state.get("streak_nick_enabled") or 0) == 1:
+                from utils.streak_nick import sync_member_streak_nick
+                asyncio.create_task(sync_member_streak_nick(self.bot.db, interaction.user, self.clan["clan_id"], res["clan_streak"], notify_on_overflow=True))
         streak_note = "🎁 *(Thưởng +50 EXP mốc 7 ngày!)*" if res["is_streak_7"] else ""
         pet_note = f" *(gồm +{res['pet_bonus_exp']} EXP buff Linh Thú)*" if res.get("pet_bonus_exp") else ""
+        clan_st = res.get("clan_streak", 0)
+        cnt_today = res.get("daily_checkin_count", 0)
+        clan_st_line = (
+            f"🔥 **Chuỗi Lửa Băng đã tăng lên {clan_st} ngày!** *(Đang đồng bộ lên biệt danh...)*"
+            if res.get("clan_streak_updated")
+            else f"🔥 Chuỗi Lửa Băng: **{clan_st} ngày** *(Hôm nay: {cnt_today}/2 người điểm danh)*"
+        )
         await auto_dismiss_notice(
             interaction,
             content=(
                 f"🎉 **Điểm danh thành công!**\n"
-                f"• Chuỗi streak: **{res['new_streak']} ngày** {streak_note}\n"
+                f"• Chuỗi cá nhân: **{res['new_streak']} ngày** {streak_note}\n"
+                f"• {clan_st_line}\n"
                 f"• Băng nhận: **+{res['clan_exp_to_add']} EXP**{pet_note} • Cá nhân: **+{res['contribution']} Cống hiến**"
             ),
             delay=6

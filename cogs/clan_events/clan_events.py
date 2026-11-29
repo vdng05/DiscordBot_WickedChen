@@ -348,6 +348,21 @@ class ClanEvents(commands.Cog):
     @one_minute_ticker.before_loop
     async def before_one_minute_ticker(self):
         await self.bot.wait_until_ready()
+        # Đồng bộ bù khi khởi động lại bot (nếu bot tắt qua đêm lúc 00:00 hoặc bỏ lỡ lần cập nhật trước)
+        try:
+            today = get_today_vn_string()
+            from utils.time_helper import get_yesterday_vn_string
+            yesterday = get_yesterday_vn_string()
+            expired_clans = await self.bot.db.reset_expired_clan_streaks(today, yesterday)
+            self._last_streak_reset_date = today
+            outdated_clans = await self.bot.db.get_outdated_streak_nick_clans()
+            to_sync = set([c["clan_id"] for c in expired_clans] + outdated_clans)
+            if to_sync:
+                from utils.streak_nick import sync_clan_streak_queue
+                for cid in to_sync:
+                    asyncio.create_task(sync_clan_streak_queue(self.bot, cid))
+        except Exception as e:
+            logger.error(f"Lỗi đồng bộ Streak Nick khi khởi động bot: {e}")
 
     async def _execute_weekly_reset(self, current_week: str):
         """Thực thi Reset Tuần: vinh danh top 3, reset weekly_exp và sinh nhiệm vụ tuần mới"""

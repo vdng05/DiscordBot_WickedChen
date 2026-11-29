@@ -1498,3 +1498,18 @@ class DatabaseManager:
                 (clan_id,)
             ) as cur:
                 return [dict(r) for r in await cur.fetchall()]
+
+    async def get_outdated_streak_nick_clans(self) -> List[int]:
+        """Tìm các clan có thành viên đang bật Lửa Streak hoặc còn suffix cũ chưa khớp clan_streak hiện tại."""
+        async with self.connect() as db:
+            async with db.execute(
+                """
+                SELECT DISTINCT m.clan_id
+                FROM clan_members m
+                JOIN clans c ON c.clan_id = m.clan_id
+                WHERE (m.streak_nick_enabled = 1 AND c.clan_streak > 0 AND IFNULL(m.last_applied_suffix, '') != (' 🔥 ' || c.clan_streak) AND IFNULL(m.nick_warned_len, 0) = 0)
+                   OR (c.clan_streak = 0 AND m.last_applied_suffix IS NOT NULL)
+                """
+            ) as cur:
+                rows = await cur.fetchall()
+                return [int(r[0]) for r in rows]

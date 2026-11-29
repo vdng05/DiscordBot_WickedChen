@@ -716,11 +716,22 @@ async def run_tests():
     r_ov = await sync_member_streak_nick(db, long_mem, clan_id, 10, notify_on_overflow=False)
     assert r_ov["status"] == "TOO_LONG" and r_ov["excess"] == 1 and long_mem.nick == "A" * 28
 
-    # 35d. ClanInfoView có nút Lửa Streak
+    # 35d. ClanInfoView có nút Lửa Streak & build_clan_info_embed hiển thị Chuỗi Lửa Băng
     info_view_off = ClanInfoView(clan_id=clan_id, is_member=True, bot=bot, streak_nick_enabled=False)
     assert any(getattr(c, "label", "") == "Lửa Streak: Đang Tắt" for c in info_view_off.children)
     info_view_on = ClanInfoView(clan_id=clan_id, is_member=True, bot=bot, streak_nick_enabled=True)
     assert any(getattr(c, "label", "") == "Lửa Streak: Đang Bật" for c in info_view_on.children)
+
+    # 35e. Kiểm tra get_outdated_streak_nick_clans & reset_expired_clan_streaks
+    await db.set_member_streak_nick_state(int(clan1_obj["guild_id"]), mem_uid, streak_nick_enabled=1, last_applied_suffix=None, nick_warned_len=0)
+    outdated = await db.get_outdated_streak_nick_clans()
+    assert clan_id in outdated
+    expired_res = await db.reset_expired_clan_streaks("2099-01-05", "2099-01-04")
+    assert any(c["clan_id"] == clan_id for c in expired_res)
+    clan_after_reset = await db.get_clan_by_id(clan_id)
+    assert clan_after_reset["clan_streak"] == 0
+    info_emb = build_clan_info_embed(clan_after_reset, members, get_level_info(clan_after_reset["exp"]))
+    assert any(f.name == "🔥 Chuỗi Lửa Băng" and "0 ngày" in f.value for f in info_emb.fields)
 
     print("✅ 35. Hệ thống Lửa Streak Trên Biệt Danh (Exact-Suffix Match, Bảo toàn tên gốc & Hồ Sơ Băng) hoạt động 100%.")
 

@@ -854,6 +854,11 @@ class ClanCommands(commands.Cog):
         if res.get("clan_streak_updated"):
             from utils.streak_nick import sync_clan_streak_queue
             asyncio.create_task(sync_clan_streak_queue(self.bot, clan["clan_id"]))
+        elif res.get("clan_streak", 0) > 0:
+            st_state = await self.bot.db.get_member_streak_nick_state(interaction.guild.id, interaction.user.id)
+            if st_state and int(st_state.get("streak_nick_enabled") or 0) == 1:
+                from utils.streak_nick import sync_member_streak_nick
+                asyncio.create_task(sync_member_streak_nick(self.bot.db, interaction.user, clan["clan_id"], res["clan_streak"], notify_on_overflow=True))
         embed = discord.Embed(
             title="📅 ĐIỂM DANH HẰNG NGÀY THÀNH CÔNG!",
             description=f"Bạn đã điểm danh thành công cho băng **{clan['name']}**!",
@@ -861,8 +866,15 @@ class ClanCommands(commands.Cog):
             timestamp=datetime.now()
         )
         embed.add_field(
-            name="🔥 Chuỗi Điểm Danh (Streak)",
+            name="📅 Chuỗi Cá Nhân",
             value=f"**{res['new_streak']}** ngày {'🎁 *(Thưởng +50 EXP mốc 7 ngày!)*' if res['is_streak_7'] else ''}",
+            inline=True
+        )
+        clan_st = res.get("clan_streak", 0)
+        cnt_today = res.get("daily_checkin_count", 0)
+        embed.add_field(
+            name="🔥 Chuỗi Lửa Băng",
+            value=f"🔥 **{clan_st} ngày** " + ("*(Vừa tăng!)*" if res.get("clan_streak_updated") else f"*(Hôm nay: {cnt_today}/2 người)*"),
             inline=True
         )
         embed.add_field(name="🏰 EXP Băng Nhận Được", value=f"**+{res['clan_exp_to_add']}** EXP", inline=True)
