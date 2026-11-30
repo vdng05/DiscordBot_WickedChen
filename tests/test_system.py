@@ -735,8 +735,33 @@ async def run_tests():
 
     print("✅ 35. Hệ thống Lửa Streak Trên Biệt Danh (Exact-Suffix Match, Bảo toàn tên gốc & Hồ Sơ Băng) hoạt động 100%.")
 
+    # Test 36: Phân cấp quyền Voice Clan & Chế độ Công Khai / Nội Bộ
+    from utils.voice_perms import get_voice_rank_overwrite, get_everyone_voice_overwrite
+    from utils.ui_components import ClanVoiceSettingsView
+
+    ow_leader = get_voice_rank_overwrite(Ranks.LEADER)
+    ow_co = get_voice_rank_overwrite(Ranks.CO_LEADER)
+    ow_off = get_voice_rank_overwrite(Ranks.OFFICER)
+    ow_mem = get_voice_rank_overwrite(Ranks.MEMBER)
+    assert ow_leader.manage_channels is True and ow_leader.manage_permissions is True and ow_leader.move_members is True
+    assert ow_co.move_members is True and ow_co.mute_members is True and ow_co.deafen_members is True and ow_co.manage_channels is None
+    assert ow_off.mute_members is True and ow_off.priority_speaker is True and ow_off.move_members is None and ow_off.deafen_members is None
+    assert ow_mem is None
+
+    ow_pub = get_everyone_voice_overwrite("PUBLIC")
+    ow_priv = get_everyone_voice_overwrite("PRIVATE")
+    assert ow_pub.view_channel is True and ow_pub.connect is True
+    assert ow_priv.view_channel is False and ow_priv.connect is False
+
+    await db.update_clan(clan_id, voice_mode="PRIVATE")
+    c_priv = await db.get_clan_by_id(clan_id)
+    assert c_priv["voice_mode"] == "PRIVATE"
+    voice_view = ClanVoiceSettingsView(clan=c_priv, bot=bot)
+    assert voice_view.private_btn.disabled is True and voice_view.public_btn.disabled is False
+    print("✅ 36. Phân cấp quyền Voice Clan (Chủ/Phó/Cán Bộ) & Chế độ Công Khai/Nội Bộ hoạt động 100%.")
+
     print("=" * 60)
-    print("🎉 TẤT CẢ 35 BÀI KIỂM THỬ HỆ THỐNG ĐỀU VƯỢT QUA 100%! ")
+    print("🎉 TẤT CẢ 36 BÀI KIỂM THỬ HỆ THỐNG ĐỀU VƯỢT QUA 100%! ")
     print("=" * 60)
 
     # Dọn dẹp test db

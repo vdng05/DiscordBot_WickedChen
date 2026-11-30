@@ -456,12 +456,11 @@ class CreateClanModal(SafeModal, title="🏰 Thành Lập Băng Đảng Mới"):
                 )
             }
 
-            # Kênh voice của băng: PUBLIC cho toàn thể thành viên server
-            voice_overwrites = {
-                guild.default_role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True, use_voice_activation=True),
-                clan_role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True, use_voice_activation=True),
-                me: discord.PermissionOverwrite(view_channel=True, connect=True, move_members=True, manage_channels=True)
-            }
+            # Kênh voice của băng: PUBLIC mặc định, Chủ Băng có toàn quyền phòng Voice
+            from utils.voice_perms import VOICE_MODE_PUBLIC, build_clan_voice_overwrites
+            voice_overwrites = build_clan_voice_overwrites(
+                guild, clan_role, voice_mode=VOICE_MODE_PUBLIC, leader_member=user
+            )
 
             text_channel = await guild.create_text_channel(
                 name=text_channel_name,
@@ -2227,9 +2226,11 @@ class LeaveClanConfirmView(SafeView):
                 except Exception:
                     pass
 
-        # Gỡ hậu tố Lửa Streak nếu đang gắn trước khi rời băng
+        # Gỡ hậu tố Lửa Streak & quyền Voice riêng nếu đang có trước khi rời băng
         from utils.streak_nick import restore_original_nick
+        from utils.voice_perms import sync_member_voice_permission
         await restore_original_nick(self.bot.db, user, disable_opt_in=True, reason="Rời băng")
+        await sync_member_voice_permission(guild, clan, user, None)
 
         # Xóa khỏi DB (Bỏ cooldown theo yêu cầu)
         await self.bot.db.remove_member(guild.id, user.id)
@@ -2302,9 +2303,11 @@ class KickMemberModal(SafeModal):
                 except Exception:
                     pass
 
-        # Gỡ hậu tố Lửa Streak nếu đang gắn trước khi trục xuất
+        # Gỡ hậu tố Lửa Streak & quyền Voice riêng trước khi trục xuất
         from utils.streak_nick import restore_original_nick
+        from utils.voice_perms import sync_member_voice_permission
         await restore_original_nick(self.bot.db, self.target_member, disable_opt_in=True, reason="Bị trục xuất khỏi băng")
+        await sync_member_voice_permission(guild, self.clan, self.target_member, None)
 
         # Xóa khỏi DB (Bỏ cooldown theo yêu cầu)
         await self.bot.db.remove_member(guild.id, self.target_member.id)
@@ -2440,6 +2443,10 @@ class PromoteSelectDropdown(ui.Select):
             return
 
         await self.bot.db.update_member_rank(guild.id, target_uid, new_rank)
+        tm = guild.get_member(target_uid)
+        if tm:
+            from utils.voice_perms import sync_member_voice_permission
+            await sync_member_voice_permission(guild, self.clan, tm, new_rank)
         await self.bot.db.add_clan_log(
             clan_id=self.clan["clan_id"],
             actor_id=interaction.user.id,
@@ -2525,6 +2532,10 @@ class DemoteSelectDropdown(ui.Select):
             return
 
         await self.bot.db.update_member_rank(guild.id, target_uid, new_rank)
+        tm = guild.get_member(target_uid)
+        if tm:
+            from utils.voice_perms import sync_member_voice_permission
+            await sync_member_voice_permission(guild, self.clan, tm, new_rank)
         await self.bot.db.add_clan_log(
             clan_id=self.clan["clan_id"],
             actor_id=interaction.user.id,
@@ -3746,6 +3757,62 @@ class ClanImageUploadDashboardView(SafeView):
             pass
 
 
+class ClanVoiceSettingsView(SafeView):
+    """Bảng cài đặt chế độ truy cập (Công Khai / Nội Bộ) & đồng bộ phân cấp quyền phòng Voice."""
+    def __init__(self, clan: Dict[str, Any], bot: Any):
+        super().__init__(timeout=300)
+        self.clan = clan
+        self.bot = bot
+        cur_mode = (clan.get("voice_mode") or "PUBLIC").upper()
+        if cur_mode == "PRIVATE":
+            self.private_btn.disabled = True
+        else:
+            self.public_btn.disabled = True
+
+    async def _apply_mode(self, interaction: discord.Interaction, new_mode: str):
+        await interaction.response.defer()
+        await self.bot.db.update_clan(self.clan["clan_id"], voice_mode=new_mode)
+        updated = await self.bot.db.get_clan_by_id(self.clan["clan_id"])
+        from utils.voice_perms import sync_clan_voice_permissions
+        ch_count = await sync_clan_voice_permissions(interaction.guild, updated, db=self.bot.db)
+        new_view = ClanVoiceSettingsView(clan=updated, bot=self.bot)
+        mode_desc = "🌐 **Công Khai** *(Tất cả thành viên server đều thấy & vào Voice)*" if new_mode == "PUBLIC" else "🔒 **Nội Bộ** *(Chỉ thành viên băng mới thấy & vào Voice)*"
+        await interaction.edit_original_response(
+            content=(
+                f"🔊 **CÀI ĐẶT VOICE BĂNG [{updated['tag']}] {updated['name']}**\n"
+                f"• Trạng thái hiện tại: {mode_desc}\n"
+                f"• Phân cấp quyền: 👑 Chủ Băng *(Toàn quyền)* › ⭐ Phó Băng *(Kéo/Mute/Deafen)* › 🛡️ Cán Bộ *(Mute/Ưu tiên nói)*\n"
+                f"✅ Đã áp dụng lên **{ch_count}** kênh Voice của băng!"
+            ),
+            embed=None,
+            attachments=[],
+            view=new_view,
+        )
+
+    @ui.button(label="Công Khai (Tất Cả)", emoji="🌐", style=discord.ButtonStyle.success, row=0)
+    async def public_btn(self, interaction: discord.Interaction, button: ui.Button):
+        await self._apply_mode(interaction, "PUBLIC")
+
+    @ui.button(label="Nội Bộ (Chỉ Thành Viên)", emoji="🔒", style=discord.ButtonStyle.danger, row=0)
+    async def private_btn(self, interaction: discord.Interaction, button: ui.Button):
+        await self._apply_mode(interaction, "PRIVATE")
+
+    @ui.button(label="Đồng Bộ Quyền Cán Bộ", emoji="🔄", style=discord.ButtonStyle.primary, row=0)
+    async def sync_voice_btn(self, interaction: discord.Interaction, button: ui.Button):
+        await interaction.response.defer()
+        updated = await self.bot.db.get_clan_by_id(self.clan["clan_id"])
+        from utils.voice_perms import sync_clan_voice_permissions
+        ch_count = await sync_clan_voice_permissions(interaction.guild, updated, db=self.bot.db)
+        await auto_dismiss_notice(interaction, content=f"🔄 Đã đồng bộ lại phân cấp quyền Chủ Băng & Cán Bộ lên **{ch_count}** kênh Voice!", delay=5)
+
+    @ui.button(label="Quay Lại Cài Đặt", emoji="↩️", style=discord.ButtonStyle.secondary, row=1)
+    async def back_settings_btn(self, interaction: discord.Interaction, button: ui.Button):
+        await interaction.response.defer()
+        updated = await self.bot.db.get_clan_by_id(self.clan["clan_id"])
+        view = SettingsDashboardView(clan=updated, bot=self.bot)
+        await interaction.edit_original_response(content="⚙️ **BẢNG ĐIỀU KHIỂN CÀI ĐẶT BĂNG:**", embed=None, attachments=[], view=view)
+
+
 class SettingsDashboardView(SafeView):
     """Bảng điều khiển Ephemeral cài đặt băng"""
     def __init__(self, clan: Dict[str, Any], bot):
@@ -3759,6 +3826,7 @@ class SettingsDashboardView(SafeView):
             discord.SelectOption(label="Quản Lý Thành Viên & Nhân Sự", value="member_mgmt", emoji="👥", description="Mời người mới, thăng chức, giáng chức, trục xuất, chuyển quyền"),
             discord.SelectOption(label="Đổi Tên / Tag / Khẩu Hiệu", value="rename", emoji="✏️", description="Chỉnh sửa thông tin định danh (cooldown 7 ngày)"),
             discord.SelectOption(label="Cài Đặt Role Băng (Màu sắc, Tên, Hoist...)", value="role_setup", emoji="🛡️", description="Đổi màu, đổi tên, bật tách nhóm hoist hoặc chọn role server"),
+            discord.SelectOption(label="Cài Đặt Voice Băng (Công Khai / Nội Bộ)", value="voice_settings", emoji="🔊", description="Chọn tất cả hay chỉ thành viên băng vào Voice & đồng bộ quyền"),
             discord.SelectOption(label="Cập Nhật Logo & Banner", value="images", emoji="🖼️", description="Tải ảnh lên trực tiếp từ thiết bị hoặc dán link online"),
             discord.SelectOption(label="Chế Độ Tuyển Quân", value="join_mode", emoji="🚪", description="Mở Tự Do / Cần Duyệt / Chỉ Nhận Lời Mời"),
             discord.SelectOption(label="Giải Tán Băng Đảng", value="disband", emoji="💥", description="Giải tán băng vĩnh viễn (Chỉ Chủ Băng, bảo mật 2 lớp)")
@@ -3779,6 +3847,21 @@ class SettingsDashboardView(SafeView):
             embed, files = await _build_role_setup_payload(self.clan, role)
             view = ClanRoleSetupView(clan=self.clan, bot=self.bot)
             await interaction.edit_original_response(content=None, embed=embed, attachments=files, view=view)
+        elif val == "voice_settings":
+            await interaction.response.defer()
+            cur_mode = (self.clan.get("voice_mode") or "PUBLIC").upper()
+            mode_desc = "🌐 **Công Khai** *(Tất cả mọi người)*" if cur_mode == "PUBLIC" else "🔒 **Nội Bộ** *(Chỉ thành viên băng)*"
+            view = ClanVoiceSettingsView(clan=self.clan, bot=self.bot)
+            await interaction.edit_original_response(
+                content=(
+                    f"🔊 **CÀI ĐẶT VOICE BĂNG [{self.clan['tag']}] {self.clan['name']}**\n"
+                    f"• Trạng thái hiện tại: {mode_desc}\n"
+                    f"• Phân cấp quyền: 👑 Chủ Băng *(Toàn quyền)* › ⭐ Phó Băng *(Kéo/Mute/Deafen)* › 🛡️ Cán Bộ *(Mute/Ưu tiên nói)*"
+                ),
+                embed=None,
+                attachments=[],
+                view=view,
+            )
         elif val == "images":
             await interaction.response.defer()
             embed, files = await _build_image_settings_payload(self.clan, interaction.guild, self.bot.db)
@@ -4356,6 +4439,13 @@ class TransferConfirmView(SafeView):
 
         await interaction.response.defer(ephemeral=True)
         await self.bot.db.transfer_leadership(self.clan["clan_id"], interaction.guild_id, self.old_leader_id, self.new_leader_id)
+        from utils.voice_perms import sync_member_voice_permission
+        old_m = interaction.guild.get_member(self.old_leader_id)
+        new_m = interaction.guild.get_member(self.new_leader_id)
+        if old_m:
+            await sync_member_voice_permission(interaction.guild, self.clan, old_m, Ranks.CO_LEADER)
+        if new_m:
+            await sync_member_voice_permission(interaction.guild, self.clan, new_m, Ranks.LEADER)
         await self.bot.db.add_clan_log(
             clan_id=self.clan["clan_id"],
             actor_id=self.old_leader_id,

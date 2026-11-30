@@ -512,6 +512,8 @@ class ClanCommands(commands.Cog):
             return
 
         await self.bot.db.update_member_rank(guild.id, user.id, new_rank)
+        from utils.voice_perms import sync_member_voice_permission
+        await sync_member_voice_permission(guild, actor_rec, user, new_rank)
         await self.bot.db.add_clan_log(
             clan_id=actor_rec["clan_id"],
             actor_id=interaction.user.id,
@@ -568,6 +570,8 @@ class ClanCommands(commands.Cog):
             return
 
         await self.bot.db.update_member_rank(guild.id, user.id, new_rank)
+        from utils.voice_perms import sync_member_voice_permission
+        await sync_member_voice_permission(guild, actor_rec, user, new_rank)
         await self.bot.db.add_clan_log(
             clan_id=actor_rec["clan_id"],
             actor_id=interaction.user.id,
@@ -653,7 +657,9 @@ class ClanCommands(commands.Cog):
                 pass
 
         from utils.streak_nick import restore_original_nick
+        from utils.voice_perms import sync_member_voice_permission
         await restore_original_nick(self.bot.db, user, disable_opt_in=True, reason="Bị trục xuất khỏi băng")
+        await sync_member_voice_permission(guild, actor_rec, user, None)
 
         # Xóa khỏi DB (Bỏ cooldown theo yêu cầu)
         await self.bot.db.remove_member(guild.id, user.id)
@@ -705,7 +711,9 @@ class ClanCommands(commands.Cog):
                 pass
 
         from utils.streak_nick import restore_original_nick
-        await restore_original_nick(self.bot.db, user, disable_opt_in=True, reason="Bị trục xuất khỏi băng")
+        from utils.voice_perms import sync_member_voice_permission
+        await restore_original_nick(self.bot.db, user, disable_opt_in=True, reason="Tự nguyện rời băng")
+        await sync_member_voice_permission(guild, mem_rec, user, None)
 
         # Xóa khỏi DB (Bỏ cooldown theo yêu cầu)
         await self.bot.db.remove_member(guild.id, user.id)

@@ -585,12 +585,14 @@ class ClanEvents(commands.Cog):
                     category = await get_available_clan_category(guild, self.bot.db, cfg, needed_slots=1)
                     clan_role = guild.get_role(int(clan["role_id"])) if clan.get("role_id") else None
 
-                    overwrites = {
-                        guild.default_role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True, use_voice_activation=True),
-                        guild.me: discord.PermissionOverwrite(view_channel=True, connect=True, manage_channels=True, move_members=True)
-                    }
-                    if clan_role:
-                        overwrites[clan_role] = discord.PermissionOverwrite(view_channel=True, connect=True, speak=True, use_voice_activation=True)
+                    from utils.voice_perms import build_clan_voice_overwrites
+                    members_list = await self.bot.db.get_clan_members(clan_id)
+                    overwrites = build_clan_voice_overwrites(
+                        guild,
+                        clan_role,
+                        voice_mode=clan.get("voice_mode", "PUBLIC"),
+                        members=members_list,
+                    )
 
                     vc2 = await guild.create_voice_channel(
                         name=f"🔊・[{clan['tag']}] Voice 2",

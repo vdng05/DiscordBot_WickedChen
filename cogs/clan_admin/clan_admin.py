@@ -199,25 +199,34 @@ class ClanAdmin(commands.Cog):
                     issues.append(f"Không thể tạo lại kênh nhật ký cho băng **{c['name']}**: {e}")
 
             voice_ch = guild.get_channel(int(c["voice_channel_id"])) if c.get("voice_channel_id") else None
+            db_members = await self.bot.db.get_clan_members(c["clan_id"])
             if not voice_ch and role:
                 try:
+                    from utils.voice_perms import build_clan_voice_overwrites
+                    v_overwrites = build_clan_voice_overwrites(
+                        guild,
+                        role,
+                        voice_mode=c.get("voice_mode", "PUBLIC"),
+                        members=db_members,
+                    )
                     voice_ch = await guild.create_voice_channel(
                         name=f"🔊・[{c['tag']}] Phòng Sinh Hoạt",
                         category=category,
-                        overwrites={
-                            guild.default_role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True),
-                            role: discord.PermissionOverwrite(view_channel=True, connect=True, speak=True)
-                        }
+                        overwrites=v_overwrites,
                     )
                     await self.bot.db.update_clan(c["clan_id"], voice_channel_id=str(voice_ch.id))
+                    c["voice_channel_id"] = str(voice_ch.id)
                     channels_fixed += 1
-                    issues.append(f"Khôi phục kênh voice public cho băng **{c['name']}**.")
+                    issues.append(f"Khôi phục kênh voice cho băng **{c['name']}**.")
                 except Exception as e:
                     issues.append(f"Không thể tạo lại kênh voice cho băng **{c['name']}**: {e}")
 
+            # Đồng bộ phân cấp quyền Voice & chế độ Công Khai/Nội Bộ
+            from utils.voice_perms import sync_clan_voice_permissions
+            await sync_clan_voice_permissions(guild, c, members=db_members)
+
             # 3. Đồng bộ thành viên Role vs DB
             if role:
-                db_members = await self.bot.db.get_clan_members(c["clan_id"])
                 db_uids = {int(m["user_id"]) for m in db_members}
 
                 # Cấp role cho người trong DB mà thiếu role
