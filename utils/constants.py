@@ -42,43 +42,18 @@ class JoinModes:
         INVITE_ONLY: "🔒 Chỉ Nhận Lời Mời"
     }
 
-# Bảng mốc Cấp độ & Quyền lợi mở khóa
+# Bảng mốc Cấp độ & Quyền lợi mở khóa (10 cấp độ cày cuốc dài hơi)
 LEVELS = [
-    {
-        "level": 1,
-        "req_exp": 0,
-        "max_members": 15,
-        "title": "Cơ Bản",
-        "perks": "1 kênh Text + 1 kênh Voice riêng, đổi màu Role cơ bản"
-    },
-    {
-        "level": 2,
-        "req_exp": 1000,
-        "max_members": 25,
-        "title": "Khởi Sắc",
-        "perks": "Tăng sĩ số tối đa lên 25 người, tùy chỉnh khẩu hiệu nâng cao"
-    },
-    {
-        "level": 3,
-        "req_exp": 3500,
-        "max_members": 40,
-        "title": "Vững Mạnh",
-        "perks": "Mở khóa kênh Voice thứ 2 (tách 2 nhóm chơi game khác nhau)"
-    },
-    {
-        "level": 4,
-        "req_exp": 8000,
-        "max_members": 60,
-        "title": "Hùng Mạnh",
-        "perks": "Mở khóa gắn Icon Role (nếu server đạt Boost cấp 2), huy hiệu VIP"
-    },
-    {
-        "level": 5,
-        "req_exp": 15000,
-        "max_members": 100,
-        "title": "Huyền Thoại",
-        "perks": "Không giới hạn tạo kèo Party song song, mở khóa đổi định dạng tên kênh"
-    }
+    {"level": 1, "req_exp": 0, "max_members": 15, "title": "Tân Lập", "perks": "1 Kênh Chat + 1 Nhật Ký + 1 Voice, đổi màu Role & Logo/Banner"},
+    {"level": 2, "req_exp": 1500, "max_members": 20, "title": "Khởi Nghĩa", "perks": "Tăng sĩ số tối đa lên 20 người, mở rộng quy mô băng"},
+    {"level": 3, "req_exp": 5000, "max_members": 30, "title": "Vững Mạnh", "perks": "Mở khóa Kênh Voice thứ 2 (tách 2 nhóm chơi game khác nhau)"},
+    {"level": 4, "req_exp": 12000, "max_members": 40, "title": "Tinh Anh", "perks": "Tăng sĩ số lên 40, mở khóa Icon Role (Server Boost Cấp 2)"},
+    {"level": 5, "req_exp": 25000, "max_members": 55, "title": "Hùng Mạnh", "perks": "Không giới hạn tạo kèo Party song song, tối đa 55 thành viên"},
+    {"level": 6, "req_exp": 45000, "max_members": 70, "title": "Kiêu Hùng", "perks": "Tăng sĩ số tối đa lên 70 thành viên, huy hiệu Kiêu Hùng"},
+    {"level": 7, "req_exp": 75000, "max_members": 90, "title": "Bá Chủ", "perks": "Tăng sĩ số tối đa lên 90 thành viên, danh vọng server"},
+    {"level": 8, "req_exp": 120000, "max_members": 110, "title": "Đại Tộc", "perks": "Tăng sĩ số tối đa lên 110 thành viên"},
+    {"level": 9, "req_exp": 180000, "max_members": 130, "title": "Chí Tôn", "perks": "Tăng sĩ số tối đa lên 130 thành viên"},
+    {"level": 10, "req_exp": 260000, "max_members": 150, "title": "Thần Thoại", "perks": "Đỉnh cao tối thượng — tối đa 150 thành viên"},
 ]
 
 # Cơ chế cộng EXP
@@ -147,6 +122,8 @@ class DailyQuestTypes:
     DAILY_CHECKIN = "DAILY_CHECKIN"
     DAILY_CHAT = "DAILY_CHAT"
     DAILY_VOICE = "DAILY_VOICE"
+    DAILY_PET_CARE = "DAILY_PET_CARE"
+    DAILY_PARTY = "DAILY_PARTY"
 
 
 DEFAULT_DAILY_QUESTS = [
@@ -161,9 +138,9 @@ DEFAULT_DAILY_QUESTS = [
     {
         "quest_type": DailyQuestTypes.DAILY_CHAT,
         "title": "💬 Chào Buổi Mới Kênh Chat",
-        "description": "Gửi 20 tin nhắn trò chuyện trong kênh chat riêng của băng hôm nay",
-        "target_value": 20,
-        "reward_exp": 50,
+        "description": "Gửi 25 tin nhắn trò chuyện trong kênh chat riêng của băng hôm nay",
+        "target_value": 25,
+        "reward_exp": 60,
         "reward_coins": 30,
     },
     {
@@ -173,6 +150,22 @@ DEFAULT_DAILY_QUESTS = [
         "target_value": 30,
         "reward_exp": 80,
         "reward_coins": 40,
+    },
+    {
+        "quest_type": DailyQuestTypes.DAILY_PET_CARE,
+        "title": "🐾 Yêu Thương Linh Thú",
+        "description": "Cả băng cùng Cho Ăn / Vuốt Ve / Tặng Quà Linh Thú 3 lần hôm nay",
+        "target_value": 3,
+        "reward_exp": 60,
+        "reward_coins": 35,
+    },
+    {
+        "quest_type": DailyQuestTypes.DAILY_PARTY,
+        "title": "🎮 Lập Kèo & Giao Lưu",
+        "description": "Tạo hoặc tham gia 2 lượt Kèo Party / Thách Đấu trong ngày hôm nay",
+        "target_value": 2,
+        "reward_exp": 70,
+        "reward_coins": 35,
     },
 ]
 

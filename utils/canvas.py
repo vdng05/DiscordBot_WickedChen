@@ -880,3 +880,65 @@ def generate_clan_wallpaper(
     base.save(buf, format="PNG")
     buf.seek(0)
     return buf
+
+
+def generate_clan_welcome_card(clan: Dict[str, Any], member_name: str = "Thành viên mới") -> io.BytesIO:
+    """Sinh thiệp Chào Mừng Thành Viên Mới kèm hướng dẫn nhanh 3 bước sử dụng /clan hub (1200x675)."""
+    W, H = 1200, 675
+    c1 = hex_to_rgb(clan.get("color_hex") or "#5865F2")
+    c2_hex = clan.get("secondary_color_hex")
+    c2 = hex_to_rgb(c2_hex) if c2_hex else tuple(min(255, int(v * 0.65 + 90)) for v in c1)
+
+    top_bg = (int(c1[0] * 0.22 + 18), int(c1[1] * 0.22 + 20), int(c1[2] * 0.22 + 38))
+    bot_bg = (int(c2[0] * 0.20 + 28), int(c2[1] * 0.20 + 18), int(c2[2] * 0.20 + 48))
+    base = draw_gradient_background(W, H, top_bg, bot_bg, horizontal=False).convert("RGBA")
+    draw = ImageDraw.Draw(base, "RGBA")
+
+    # Lưới trang trí nhẹ & vòng sáng
+    for gx in range(0, W, 60):
+        draw.line([(gx, 0), (gx, H)], fill=(255, 255, 255, 10), width=1)
+    for gy in range(0, H, 60):
+        draw.line([(0, gy), (W, gy)], fill=(255, 255, 255, 10), width=1)
+
+    draw.rounded_rectangle([24, 24, W - 24, H - 24], radius=28, fill=(14, 16, 30, 165), outline=(*c1, 210), width=3)
+
+    # Header Chào mừng
+    tag = str(clan.get("tag") or "CLAN").upper()
+    name = str(clan.get("name") or "Băng Đảng")
+    draw.text((W // 2, 68), f"CHÀO MỪNG {member_name[:22].upper()} ĐẾN VỚI [{tag}] {name.upper()}!", fill=(255, 255, 255, 255), font=get_font(28, bold=True), anchor="mm")
+    draw.rounded_rectangle([W // 2 - 220, 96, W // 2 + 220, 134], radius=18, fill=(*c1, 225))
+    draw.text((W // 2, 115), "HƯỚNG DẪN NHANH: GÕ /clan hub", fill=(255, 255, 255, 255), font=get_font(18, bold=True), anchor="mm")
+
+    # 3 Thẻ Bước Hướng Dẫn
+    cards = [
+        ("1", "Gõ /clan hub", "Mở trung tâm 1-Click", "Mọi tính năng đều thao tác", "bằng nút bấm & popup,", "không cần nhớ nhiều lệnh!", c1),
+        ("2", "Điểm Danh & Nhiệm Vụ", "Bấm [Nhiệm Vụ & Điểm Danh]", "• Điểm danh: +30 EXP & +15 Xu", "• ≥ 2 người/ngày tăng 🔥 Lửa Băng", "• Làm Nhiệm Vụ Ngày & Tuần", c2),
+        ("3", "Hồ Sơ & Linh Thú", "Gắn kết cùng đồng đội", "• Bật [🔥 Lửa Streak] trong Hồ Sơ", "• Nuôi & phối đồ 🐾 Linh Thú Băng", "• Lập Kèo Party & Voice Co-op", (245, 185, 70)),
+    ]
+    cw, ch = 352, 340
+    gap = 28
+    start_x = (W - (3 * cw + 2 * gap)) // 2
+    cy = 165
+    for idx, (num, title, sub, l1, l2, l3, col) in enumerate(cards):
+        x0 = start_x + idx * (cw + gap)
+        draw.rounded_rectangle([x0, cy, x0 + cw, cy + ch], radius=22, fill=(24, 28, 48, 225), outline=(*col, 210), width=3)
+        draw.ellipse([x0 + 22, cy + 20, x0 + 68, cy + 66], fill=(*col, 255))
+        draw.text((x0 + 45, cy + 43), num, fill=(255, 255, 255, 255), font=get_font(22, bold=True), anchor="mm")
+        draw.text((x0 + 82, cy + 32), title, fill=(255, 255, 255, 255), font=get_font(21, bold=True))
+        draw.text((x0 + 82, cy + 58), sub, fill=(200, 212, 235, 255), font=get_font(14, bold=False))
+        draw.line([(x0 + 22, cy + 88), (x0 + cw - 22, cy + 88)], fill=(255, 255, 255, 45), width=2)
+        draw.text((x0 + 24, cy + 114), l1, fill=(235, 240, 250, 255), font=get_font(16, bold=False))
+        draw.text((x0 + 24, cy + 158), l2, fill=(235, 240, 250, 255), font=get_font(16, bold=False))
+        draw.text((x0 + 24, cy + 202), l3, fill=(235, 240, 250, 255), font=get_font(16, bold=False))
+        draw.rounded_rectangle([x0 + 24, cy + ch - 56, x0 + cw - 24, cy + ch - 20], radius=12, fill=(*col, 55), outline=(*col, 160), width=2)
+        draw.text((x0 + cw // 2, cy + ch - 38), "100% Thao Tác Nút Bấm", fill=(255, 255, 255, 235), font=get_font(14, bold=True), anchor="mm")
+
+    # Footer Note
+    draw.rounded_rectangle([48, 534, W - 48, 620], radius=18, fill=(20, 24, 42, 220), outline=(255, 255, 255, 55), width=2)
+    draw.text((W // 2, 564), f"Cùng nhau xây dựng [{tag}] {name} ngày càng lớn mạnh! Gõ /clan hub để bắt đầu ngay.", fill=(255, 224, 130, 255), font=get_font(18, bold=True), anchor="mm")
+    draw.text((W // 2, 596), "Mẹo: Đêm Lửa Trại Cuối Tuần (T7 & CN, 20:00 - 23:00) nhân đôi x2 EXP Chat & Voice Co-op!", fill=(175, 205, 245, 255), font=get_font(15, bold=False), anchor="mm")
+
+    buf = io.BytesIO()
+    base.save(buf, format="PNG")
+    buf.seek(0)
+    return buf

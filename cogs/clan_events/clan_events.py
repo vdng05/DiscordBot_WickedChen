@@ -4,6 +4,7 @@ Bao gồm: Chat EXP, Voice Co-op 5 phút, Nhắc kèo Party, Reset Tuần,
 Xử lý người rời server (kế vị / giải tán) và Cảnh báo xóa Role/Kênh thủ công
 """
 
+import asyncio
 import discord
 from discord.ext import commands, tasks
 from datetime import datetime
@@ -348,8 +349,13 @@ class ClanEvents(commands.Cog):
     @one_minute_ticker.before_loop
     async def before_one_minute_ticker(self):
         await self.bot.wait_until_ready()
-        # Đối soát lại clan_streak theo dữ liệu điểm danh thực tế & quét toàn bộ thành viên bật Lửa Streak khi khởi động
+        # Đối soát các chức năng động khi khởi động lại bot:
+        # 1. Level & sĩ số tối đa theo bảng LEVELS mới
+        # 2. clan_streak & biệt danh Lửa Streak
+        # 3. Chèn Logo Clan vào Role (nếu server đạt Boost Lv.2 / ROLE_ICONS và Role chưa có icon)
+        # 4. Đồng bộ phân cấp quyền phòng Voice
         try:
+            await self.bot.db.reconcile_clan_levels_on_startup()
             today = get_today_vn_string()
             from utils.time_helper import get_yesterday_vn_string
             yesterday = get_yesterday_vn_string()
@@ -361,8 +367,33 @@ class ClanEvents(commands.Cog):
                 from utils.streak_nick import sync_clan_streak_queue
                 for cid in to_sync:
                     asyncio.create_task(sync_clan_streak_queue(self.bot, cid))
+
+            from utils.voice_perms import sync_clan_voice_permissions
+            from utils.image_storage import read_local_asset_bytes
+            from utils.canvas import generate_default_clan_logo
+            for guild in self.bot.guilds:
+                clans = await self.bot.db.get_all_clans_in_guild(guild.id)
+                supports_role_icon = "ROLE_ICONS" in getattr(guild, "features", [])
+                for c in clans:
+                    try:
+                        await sync_clan_voice_permissions(guild, c, db=self.bot.db)
+                        if supports_role_icon and c.get("role_id"):
+                            role = guild.get_role(int(c["role_id"]))
+                            if role and role.display_icon is None:
+                                icon_bytes = None
+                                logo_url = c.get("logo_url")
+                                if logo_url and str(logo_url).startswith("local://"):
+                                    icon_bytes = await asyncio.to_thread(read_local_asset_bytes, logo_url)
+                                if not icon_bytes:
+                                    buf = await asyncio.to_thread(generate_default_clan_logo, c)
+                                    icon_bytes = buf.getvalue()
+                                if icon_bytes:
+                                    await role.edit(display_icon=icon_bytes, reason="Tự động đồng bộ Logo Clan vào Role khi khởi động")
+                    except Exception as inner_e:
+                        logger.warning(f"Lỗi đồng bộ startup cho clan {c.get('clan_id')}: {inner_e}")
+                    await asyncio.sleep(1.0)
         except Exception as e:
-            logger.error(f"Lỗi đối soát Streak Nick khi khởi động bot: {e}")
+            logger.error(f"Lỗi đối soát hệ thống khi khởi động bot: {e}")
 
     async def _execute_weekly_reset(self, current_week: str):
         """Thực thi Reset Tuần: vinh danh top 3, reset weekly_exp và sinh nhiệm vụ tuần mới"""

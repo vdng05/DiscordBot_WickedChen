@@ -173,15 +173,17 @@ Bạn không cần phải nhớ các câu lệnh slash command phức tạp, ch�
 
 ---
 
-## 📈 PHẦN 4: BẢNG CẤP ĐỘ BĂNG & CÁCH KIẾM EXP
+## 📈 PHẦN 4: BẢNG CẤP ĐỘ BĂNG (10 CẤP) & CÁCH KIẾM EXP
 
 | Cấp Độ | EXP Yêu Cầu | Sĩ Số Tối Đa | Đặc Quyền Nổi Bật |
 | :---: | :---: | :---: | :--- |
-| **Cấp 1** | 0 EXP | 15 người | 1 Kênh Chat riêng + 1 Kênh Nhật Ký + 1 Kênh Voice public, đổi màu Role đơn sắc & Gradient, upload Logo/Banner |
-| **Cấp 2** | 1.000 EXP | 25 người | Tăng sĩ số tối đa lên 25 thành viên |
-| **Cấp 3** | 3.500 EXP | 40 người | 🔥 **Tự động mở khóa Kênh Voice thứ 2** để chia team chơi game |
-| **Cấp 4** | 8.000 EXP | 60 người | Tăng sĩ số tối đa lên 60 thành viên *(Icon Role khả dụng bất cứ lúc nào nếu server đạt Boost Lv.2)* |
-| **Cấp 5** | 15.000 EXP | 100 người | Đỉnh cao danh vọng, tối đa quyền hạn hội nhóm |
+| **Cấp 1** | 0 EXP | 15 người | 1 Kênh Chat + 1 Nhật Ký + 1 Voice, màu Role, Logo/Banner/Ảnh Chào Mừng |
+| **Cấp 2** | 1.500 EXP | 20 người | Tăng sĩ số tối đa lên 20 thành viên |
+| **Cấp 3** | 5.000 EXP | 30 người | 🔥 **Tự động mở khóa Kênh Voice thứ 2** |
+| **Cấp 4** | 12.000 EXP | 40 người | Tăng sĩ số lên 40 *(Icon Role tự động chèn từ Logo nếu Boost Lv.2)* |
+| **Cấp 5** | 25.000 EXP | 55 người | Không giới hạn tạo kèo Party song song |
+| **Cấp 6–9** | 45.000 → 180.000 | 70 → 130 người | Mở rộng quy mô băng hội cấp cao |
+| **Cấp 10** | 260.000 EXP | 150 người | Đỉnh cao Thần Thoại — tối đa 150 thành viên |
 
 ### Bí Quyết Cày Cấp Băng Nhanh Nhất:
 1. **Điểm danh mỗi ngày (`/clan checkin`):** +30 EXP/người, chuỗi 7 ngày thưởng thêm +50 EXP.

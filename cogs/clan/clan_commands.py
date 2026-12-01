@@ -110,15 +110,14 @@ class ClanHelpView(discord.ui.View):
                     "• **Nhiệm Vụ Ngày & Tuần:** Mở **`🎯 Nhiệm Vụ & Điểm Danh`** trong `/clan hub` (hoặc `/clan quests`) để nhận thêm **EXP + Xu Linh Thú**.\n"
                     "• **🐾 Linh Thú Băng Đảng (`/clan-pet`):** Cả băng cùng nuôi lớn qua 5 giai đoạn (từ Trứng → Tối Thượng), mặc đồ theo silhouette & nhận buff **+5% đến +15% EXP Điểm danh**!\n"
                     "• **🔥 Đêm Lửa Trại Cuối Tuần (T7 & CN, 20:00–23:00):** Toàn bộ EXP Chat & Voice được **nhân đôi (x2)**!\n\n"
-                    "**2. Bảng Mốc Cấp Độ & Mở Khóa Đặc Quyền:**\n"
-                    "• **Level 1 (0 EXP):** Tối đa **15** thành viên • Mở 1 Kênh Chat riêng + 1 Kênh Nhật Ký tự động + 1 Kênh Voice public, đổi màu Role đơn sắc/Gradient, up Logo & Banner.\n"
-                    "• **Level 2 (1.000 EXP):** Tối đa **25** thành viên • Mở rộng quy mô băng.\n"
-                    "• **Level 3 (3.500 EXP):** Tối đa **40** thành viên • 🔥 **Tự động mở khóa Kênh Voice thứ 2**.\n"
-                    "• **Level 4 (8.000 EXP):** Tối đa **60** thành viên.\n"
-                    "• **Level 5 (15.000 EXP):** Tối đa **100** thành viên • Đỉnh cao danh vọng server.\n\n"
-                    "**3. Chế Độ Tuyển Quân & Kênh Tự Động:**\n"
-                    "• `OPEN` (Mở Tự Do): Nộp đơn là vào thẳng • `APPROVAL` (Cần Duyệt): Cán bộ bấm duyệt • `INVITE_ONLY` (Chỉ Mời).\n"
-                    "• Mọi thao tác nội bộ đều được bot **tự động ghi vào kênh Nhật Ký riêng** của từng băng."
+                    "**2. Bảng Mốc Cấp Độ & Mở Khóa Đặc Quyền (10 Cấp Độ):**\n"
+                    "• **Lv.1 (0 EXP):** 15 người • 1 Kênh Chat + 1 Nhật Ký + 1 Voice, đổi màu Role, Logo/Banner/Thiệp Chào Mừng.\n"
+                    "• **Lv.2 (1.500 EXP):** 20 người • **Lv.3 (5.000 EXP):** 30 người & 🔥 **Mở Kênh Voice thứ 2**.\n"
+                    "• **Lv.4 (12.000 EXP):** 40 người & Icon Role (Boost Lv.2) • **Lv.5 (25.000 EXP):** 55 người.\n"
+                    "• **Lv.6 (45.000 EXP) → Lv.10 (260.000 EXP):** Mở rộng quy mô lên **70 → 90 → 110 → 130 → 150 thành viên**!\n\n"
+                    "**3. Chế Độ Tuyển Quân, Voice & Kênh Tự Động:**\n"
+                    "• `OPEN` (Mở Tự Do) • `APPROVAL` (Cần Duyệt) • `INVITE_ONLY` (Chỉ Mời). Thành viên mới nhận **Thiệp Chào Mừng + Hướng Dẫn Nhanh**.\n"
+                    "• **Phân quyền Voice:** `PUBLIC` (ai cũng vào được) hoặc `PRIVATE` (chỉ thành viên băng), phân cấp **Chủ Băng › Phó Băng › Cán Bộ**."
                 ),
                 color=discord.Color.purple()
             )

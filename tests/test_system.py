@@ -307,7 +307,7 @@ async def run_tests():
     assert img_embed.thumbnail.url == "https://cdn.discordapp.com/attachments/123/logo.png"
     assert img_embed.image.url == "attachment://default_banner.png"
     img_view = ClanImageUploadDashboardView(clan=partial_clan, bot=bot)
-    assert len(img_view.children) == 7
+    assert len(img_view.children) == 9
     print("✅ 20. Bảng điều khiển tải ảnh trực tiếp (hiển thị song song Logo tùy chỉnh & Banner mặc định) hoạt động mượt mà.")
 
     # 21. Kiểm tra LFG Party Kèo Game & Nhắc nhở trước giờ chơi (Party Reminders)
@@ -570,8 +570,8 @@ async def run_tests():
     from utils.time_helper import get_today_vn_string
     today_k = get_today_vn_string()
     d_quests = await db.ensure_daily_quests(clan_id, today_k)
-    assert len(d_quests) == 3
-    d_res = await db.increment_daily_quest_progress(clan_id, today_k, "DAILY_CHAT", 20)
+    assert len(d_quests) == 5
+    d_res = await db.increment_daily_quest_progress(clan_id, today_k, "DAILY_CHAT", 25)
     assert d_res["completed_now"] is True and d_res["reward_coins"] > 0
     print("✅ 31. Hệ thống Nhiệm Vụ Ngày (Daily Quests) hoạt động 100%.")
 
@@ -647,7 +647,7 @@ async def run_tests():
     wardrobe_view = ClanPetWardrobeView(clan1_obj, p_obj, ["back_katana", "outfit_tuxedo"], bot, slot_filter="ALL")
     assert len(wardrobe_view.equip_select.options) == 2
 
-    buffed_clan = await db.owner_buff_clan_exp(clan_id, 4000)
+    buffed_clan = await db.owner_buff_clan_exp(clan_id, 6000)
     assert buffed_clan["level"] >= 3
     buffed_pet = await db.owner_buff_pet(clan_id, exp_delta=500, coins_delta=777, hunger_delta=100, mood_delta=100)
     assert buffed_pet["pet_coins"] >= 777
@@ -760,8 +760,23 @@ async def run_tests():
     assert voice_view.private_btn.disabled is True and voice_view.public_btn.disabled is False
     print("✅ 36. Phân cấp quyền Voice Clan (Chủ/Phó/Cán Bộ) & Chế độ Công Khai/Nội Bộ hoạt động 100%.")
 
+    # Test 37: Mở rộng 10 Level, 5 Nhiệm Vụ Ngày, Thiệp Chào Mừng & Đối soát Level Startup
+    from utils.constants import LEVELS, DEFAULT_DAILY_QUESTS
+    from utils.canvas import generate_clan_welcome_card
+    from utils.ui_components import ClanImageUploadDashboardView
+
+    assert len(LEVELS) == 10 and LEVELS[-1]["level"] == 10 and LEVELS[-1]["max_members"] == 150
+    assert len(DEFAULT_DAILY_QUESTS) == 5
+    w_buf = generate_clan_welcome_card(clan_after_reset, "TanBinh")
+    assert w_buf.getbuffer().nbytes > 5000
+    img_view = ClanImageUploadDashboardView(clan_after_reset, bot)
+    assert any(getattr(c, "label", "") == "Gửi Ảnh Chào Mừng" for c in img_view.children)
+    reconciled_cnt = await db.reconcile_clan_levels_on_startup()
+    assert reconciled_cnt >= 0
+    print("✅ 37. Hệ thống 10 Level, 5 Nhiệm Vụ Ngày, Thiệp Chào Mừng & Startup Sync hoạt động 100%.")
+
     print("=" * 60)
-    print("🎉 TẤT CẢ 36 BÀI KIỂM THỬ HỆ THỐNG ĐỀU VƯỢT QUA 100%! ")
+    print("🎉 TẤT CẢ 37 BÀI KIỂM THỬ HỆ THỐNG ĐỀU VƯỢT QUA 100%! ")
     print("=" * 60)
 
     # Dọn dẹp test db

@@ -78,6 +78,7 @@ class DatabaseManager:
                 secondary_color_hex TEXT,
                 logo_url TEXT,
                 banner_url TEXT,
+                welcome_image_url TEXT,
                 last_renamed_at INTEGER DEFAULT 0,
                 voice_mode TEXT DEFAULT 'PUBLIC',
                 clan_streak INTEGER DEFAULT 0,
@@ -281,6 +282,7 @@ class DatabaseManager:
                 "ALTER TABLE clans ADD COLUMN log_channel_id TEXT",
                 "ALTER TABLE clans ADD COLUMN last_global_challenge_at INTEGER DEFAULT 0",
                 "ALTER TABLE clans ADD COLUMN voice_mode TEXT DEFAULT 'PUBLIC'",
+                "ALTER TABLE clans ADD COLUMN welcome_image_url TEXT",
                 "ALTER TABLE clans ADD COLUMN clan_streak INTEGER DEFAULT 0",
                 "ALTER TABLE clans ADD COLUMN last_streak_date TEXT",
                 "ALTER TABLE clans ADD COLUMN daily_checkin_date TEXT",
@@ -1554,3 +1556,24 @@ class DatabaseManager:
                         changed_clans.append(cid)
             await db.commit()
         return changed_clans
+
+    async def reconcile_clan_levels_on_startup(self) -> int:
+        """Đối soát lại level & max_members của toàn bộ băng theo bảng LEVELS hiện tại."""
+        updated = 0
+        async with self.connect() as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute("SELECT clan_id, exp, level, max_members FROM clans") as cur:
+                clans = [dict(r) for r in await cur.fetchall()]
+            for c in clans:
+                lvl_row = LEVELS[0]
+                for lv in LEVELS:
+                    if int(c.get("exp") or 0) >= lv["req_exp"]:
+                        lvl_row = lv
+                if int(c.get("level") or 1) != lvl_row["level"] or int(c.get("max_members") or 15) != lvl_row["max_members"]:
+                    await db.execute(
+                        "UPDATE clans SET level = ?, max_members = ? WHERE clan_id = ?",
+                        (lvl_row["level"], lvl_row["max_members"], c["clan_id"]),
+                    )
+                    updated += 1
+            await db.commit()
+        return updated

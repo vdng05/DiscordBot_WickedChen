@@ -125,11 +125,16 @@ def build_clan_info_embed(clan: Dict[str, Any], members: List[Dict[str, Any]], l
     embed_color = parse_hex_color(clan.get("color_hex"))
 
     level_badges = {
-        1: "🥉 Tân Binh",
+        1: "🥉 Tân Lập",
         2: "🥈 Khởi Nghĩa",
-        3: "🥇 Trưởng Thành (Mở Voice 2)",
+        3: "🥇 Vững Mạnh (Mở Voice 2)",
         4: "💎 Tinh Anh",
-        5: "👑 Bá Chủ Hoàng Gia"
+        5: "🔥 Hùng Mạnh",
+        6: "⚔️ Kiêu Hùng",
+        7: "👑 Bá Chủ",
+        8: "🏯 Đại Tộc",
+        9: "🌟 Chí Tôn",
+        10: "🐉 Thần Thoại",
     }
     badge = level_badges.get(level_info["level"], "🛡️ Băng Đảng")
 

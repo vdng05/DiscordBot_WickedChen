@@ -153,14 +153,16 @@ PRAGMA synchronous = NORMAL;
 - **Đêm Lửa Trại Cuối Tuần (x2 EXP):** Diễn ra vào **20:00 – 23:00 Thứ Bảy & Chủ Nhật** (giờ Việt Nam), nhân đôi toàn bộ EXP nhận được từ Chat và Voice Co-op.
 - **Điểm danh & Nhiệm vụ tuần:** Cộng thưởng theo quy tắc ở Nhóm E *(lịch sử điểm danh theo dõi độc lập từng ngày theo `(guild_id, user_id)`, không thể rời băng sang băng khác để điểm danh lần 2 trong ngày)*.
 
-### Bảng Mốc Cấp Độ:
+### Bảng Mốc Cấp Độ (10 Cấp Độ):
 | Cấp độ | EXP yêu cầu | Sĩ số tối đa | Đặc quyền nổi bật |
 | :---: | :---: | :---: | :--- |
-| **Level 1** | 0 EXP | 15 người | 1 Kênh Chat riêng + 1 Kênh Nhật Ký + 1 Kênh Voice public, đổi màu Role đơn sắc/Gradient, upload Logo & Banner (Icon Role tùy theo Server Boost Lv.2) |
-| **Level 2** | 1.000 EXP | 25 người | Tăng sĩ số tối đa lên 25, mở rộng không gian hoạt động của băng |
-| **Level 3** | 3.500 EXP | 40 người | **Mở khóa kênh Voice thứ 2** (tự động tạo kênh Voice 2 tách nhóm chơi game) |
-| **Level 4** | 8.000 EXP | 60 người | Tăng sĩ số tối đa lên 60 thành viên |
-| **Level 5** | 15.000 EXP | 100 người | Đỉnh cao danh vọng, tối đa 100 thành viên |
+| **Level 1** | 0 EXP | 15 người | 1 Kênh Chat + 1 Nhật Ký + 1 Voice, đổi màu Role, Logo/Banner/Ảnh Chào Mừng |
+| **Level 2** | 1.500 EXP | 20 người | Mở rộng sĩ số lên 20 thành viên |
+| **Level 3** | 5.000 EXP | 30 người | **Mở khóa kênh Voice thứ 2** (tách nhóm chơi game) |
+| **Level 4** | 12.000 EXP | 40 người | Tăng sĩ số lên 40, mở khóa Icon Role (Boost Lv.2) |
+| **Level 5** | 25.000 EXP | 55 người | Không giới hạn tạo kèo Party song song |
+| **Level 6–9** | 45.000 → 180.000 | 70 → 130 người | Tăng dần sĩ số & danh vọng server |
+| **Level 10** | 260.000 EXP | 150 người | Đỉnh cao Thần Thoại — tối đa 150 thành viên |
 
 ---
 

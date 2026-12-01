@@ -6,6 +6,7 @@ import discord
 from discord import ui
 from datetime import datetime
 import asyncio
+import io
 import re
 import time
 import aiosqlite
@@ -264,6 +265,58 @@ async def perform_daily_checkin(db: Any, guild_id: int, user_id: int, expected_c
         "clan_streak": clan_streak_res["clan_streak"],
         "daily_checkin_count": clan_streak_res["daily_checkin_count"],
     }
+
+
+RENDER_SEMAPHORE = asyncio.Semaphore(3)
+
+
+async def send_clan_welcome_message(
+    text_ch: Optional[discord.TextChannel],
+    clan: Dict[str, Any],
+    member_id: int,
+    member_name: str,
+    extra_note: str = "",
+):
+    """Gửi tin nhắn chào mừng thành viên mới kèm Thiệp Hướng Dẫn (hoặc ảnh chào mừng tùy chỉnh)."""
+    if not text_ch:
+        return
+    try:
+        files: List[discord.File] = []
+        welcome_url = clan.get("welcome_image_url")
+        image_ref: Optional[str] = None
+        if welcome_url:
+            if str(welcome_url).startswith("local://"):
+                raw = await asyncio.to_thread(read_local_asset_bytes, welcome_url)
+                if raw:
+                    files.append(discord.File(io.BytesIO(raw), filename="clan_welcome.png"))
+                    image_ref = "attachment://clan_welcome.png"
+            elif str(welcome_url).startswith(("http://", "https://")):
+                image_ref = str(welcome_url)
+
+        if not image_ref:
+            from utils.canvas import generate_clan_welcome_card
+            async with RENDER_SEMAPHORE:
+                buf = await asyncio.to_thread(generate_clan_welcome_card, clan, member_name)
+            files.append(discord.File(fp=buf, filename="clan_welcome.png"))
+            image_ref = "attachment://clan_welcome.png"
+
+        welcome_embed = discord.Embed(
+            title=f"👋 CHÀO MỪNG ĐẾN VỚI [{clan['tag']}] {clan['name']}!",
+            description=(
+                f"Nhiệt liệt chào mừng <@{member_id}> đã chính thức trở thành thành viên của băng **{clan['name']}**!{extra_note}\n\n"
+                "**📌 Hướng dẫn nhanh cho thành viên mới:**\n"
+                "• **Bước 1:** Gõ **`/clan hub`** để mở bảng điều khiển 1-Click.\n"
+                "• **Bước 2:** Bấm **`🎯 Nhiệm Vụ & Điểm Danh`** mỗi ngày để nhận EXP, Xu Linh Thú & góp **🔥 Chuỗi Lửa Băng**.\n"
+                "• **Bước 3:** Vào **`🏰 Hồ Sơ Băng Của Bạn`** để bật **`🔥 Lửa Streak`** lên biệt danh, hoặc bấm **`🐾 Linh Thú Băng`** chăm sóc Pet chung!"
+            ),
+            color=parse_hex_color(clan.get("color_hex")),
+            timestamp=datetime.now(),
+        )
+        welcome_embed.set_image(url=image_ref)
+        welcome_embed.set_footer(text=f"[{clan['tag']}] {clan['name']} • Gõ /clan hub để bắt đầu!")
+        await text_ch.send(content=f"<@{member_id}>", embed=welcome_embed, files=files, view=WelcomeGreetingView(member_id))
+    except Exception as e:
+        logger.warning(f"Lỗi gửi thiệp chào mừng thành viên {member_id}: {e}")
 
 
 class SafeView(ui.View):
@@ -986,14 +1039,7 @@ class ApplyClanModal(SafeModal):
             # Chào mừng trong kênh chat riêng
             text_ch = guild.get_channel(int(clan["text_channel_id"])) if clan.get("text_channel_id") else None
             if text_ch:
-                welcome_embed = discord.Embed(
-                    title="👋 THÀNH VIÊN MỚI GIA NHẬP!",
-                    description=f"Nhiệt liệt chào mừng <@{user.id}> đã chính thức trở thành thành viên của băng **{clan['name']}**!",
-                    color=discord.Color.green(),
-                    timestamp=datetime.now()
-                )
-                welcome_view = WelcomeGreetingView(user.id)
-                await text_ch.send(content=f"<@{user.id}>", embed=welcome_embed, view=welcome_view)
+                await send_clan_welcome_message(text_ch, clan, user.id, user.display_name)
 
             # Gửi DM thông báo gia nhập thành công
             dm_welcome = discord.Embed(
@@ -1211,6 +1257,13 @@ class ClanQuickPartyModal(SafeModal, title="🎮 Tạo Kèo Rủ Chơi Game Nhan
         )
 
         await self.bot.db.add_party_participant(party_id, interaction.user.id, "MAIN")
+        d_party = await self.bot.db.increment_daily_quest_progress(
+            self.clan["clan_id"], get_today_vn_string(), DailyQuestTypes.DAILY_PARTY, 1
+        )
+        if d_party["completed_now"]:
+            await self.bot.db.add_clan_exp(self.clan["clan_id"], d_party["reward_exp"], d_party["reward_exp"])
+            if await self.bot.db.get_clan_pet(self.clan["clan_id"]):
+                await self.bot.db.add_pet_coins(self.clan["clan_id"], d_party["reward_coins"])
         view = PartyView(party_id=party_id, bot=self.bot)
         await msg.edit(view=view)
 
@@ -2989,7 +3042,8 @@ class ClanHubView(SafeView):
             if not is_officer and not user.guild_permissions.administrator:
                 self.remove_item(self.members_mgmt_btn)
                 self.remove_item(self.recruit_hub_btn)
-            if not is_leader and not user.guild_permissions.administrator:
+            is_co_or_leader = is_leader or clan.get("rank") == Ranks.CO_LEADER
+            if not is_co_or_leader and not user.guild_permissions.administrator:
                 self.remove_item(self.manage_btn)
         else:
             self.remove_item(self.missions_hub_btn)
@@ -3098,9 +3152,9 @@ class ClanHubView(SafeView):
     async def manage_btn(self, interaction: discord.Interaction, button: ui.Button):
         if not self.clan:
             return
-        is_leader = int(self.clan["leader_id"]) == interaction.user.id
-        if not is_leader and not interaction.user.guild_permissions.administrator:
-            await auto_dismiss_notice(interaction, content="❌ Chỉ Chủ Băng hoặc Quản Trị Viên mới có quyền cài đặt băng!", delay=5)
+        is_co_or_leader = int(self.clan["leader_id"]) == interaction.user.id or self.clan.get("rank") == Ranks.CO_LEADER
+        if not is_co_or_leader and not interaction.user.guild_permissions.administrator:
+            await auto_dismiss_notice(interaction, content="❌ Chỉ Chủ Băng, Phó Băng hoặc Quản Trị Viên mới có quyền cài đặt băng!", delay=5)
             return
         await interaction.response.defer()
         view = SettingsDashboardView(clan=self.clan, bot=self.bot)
@@ -3282,16 +3336,10 @@ class RequestView(SafeView):
             )
 
             # Chào mừng trong kênh chat
-            text_ch = guild.get_channel(int(clan["text_channel_id"]))
+            text_ch = guild.get_channel(int(clan["text_channel_id"])) if clan.get("text_channel_id") else None
             if text_ch:
-                welcome_embed = discord.Embed(
-                    title="👋 THÀNH VIÊN MỚI GIA NHẬP!",
-                    description=f"Nhiệt liệt chào mừng <@{req['user_id']}> đã chính thức trở thành thành viên của băng **{clan['name']}**!",
-                    color=discord.Color.green(),
-                    timestamp=datetime.now()
-                )
-                welcome_view = WelcomeGreetingView(int(req["user_id"]))
-                await text_ch.send(content=f"<@{req['user_id']}>", embed=welcome_embed, view=welcome_view)
+                m_name = target_user.display_name if target_user else "Thành viên mới"
+                await send_clan_welcome_message(text_ch, clan, int(req["user_id"]), m_name)
 
             # Gửi DM thông báo duyệt đơn thành công cho người nộp đơn (hoặc thông báo cho người mời)
             if not self.is_invite and target_user:
@@ -3610,6 +3658,16 @@ class ClanImageUploadDashboardView(SafeView):
             return
         await self._start_upload_listener(interaction, "banner")
 
+    @ui.button(label="Gửi Ảnh Chào Mừng", emoji="👋", style=discord.ButtonStyle.success, row=0)
+    async def upload_welcome_btn(self, interaction: discord.Interaction, button: ui.Button):
+        mem = await self.bot.db.get_member(interaction.guild_id, interaction.user.id)
+        is_leader = int(self.clan["leader_id"]) == interaction.user.id
+        is_co_leader = bool(mem and mem.get("rank") == Ranks.CO_LEADER)
+        if not is_leader and not is_co_leader and not interaction.user.guild_permissions.administrator:
+            await auto_dismiss_notice(interaction, content="❌ Chỉ **Chủ Băng** hoặc **Phó Băng** mới có quyền đổi Ảnh Chào Mừng!", delay=5)
+            return
+        await self._start_upload_listener(interaction, "welcome")
+
     @ui.button(label="Dán Link URL", emoji="🔗", style=discord.ButtonStyle.secondary, row=0)
     async def link_modal_btn(self, interaction: discord.Interaction, button: ui.Button):
         is_leader = int(self.clan["leader_id"]) == interaction.user.id
@@ -3652,6 +3710,22 @@ class ClanImageUploadDashboardView(SafeView):
         await interaction.edit_original_response(embed=new_embed, attachments=files, view=self)
         await auto_dismiss_notice(interaction, content="✨ Đã chuyển về Banner Cyber Gaming Canvas mặc định!", delay=5)
 
+    @ui.button(label="Về Chào Mừng Mặc Định", emoji="🔄", style=discord.ButtonStyle.secondary, row=1)
+    async def reset_welcome_btn(self, interaction: discord.Interaction, button: ui.Button):
+        mem = await self.bot.db.get_member(interaction.guild_id, interaction.user.id)
+        is_leader = int(self.clan["leader_id"]) == interaction.user.id
+        is_co_leader = bool(mem and mem.get("rank") == Ranks.CO_LEADER)
+        if not is_leader and not is_co_leader and not interaction.user.guild_permissions.administrator:
+            await auto_dismiss_notice(interaction, content="❌ Chỉ **Chủ Băng** hoặc **Phó Băng** mới có quyền đặt lại Ảnh Chào Mừng!", delay=5)
+            return
+        await interaction.response.defer()
+        delete_local_asset(self.clan.get("welcome_image_url"))
+        await self.bot.db.update_clan(self.clan["clan_id"], welcome_image_url=None)
+        self.clan["welcome_image_url"] = None
+        new_embed, files = await _build_image_settings_payload(self.clan, interaction.guild, self.bot.db)
+        await interaction.edit_original_response(embed=new_embed, attachments=files, view=self)
+        await auto_dismiss_notice(interaction, content="✨ Đã đặt lại Ảnh Chào Mừng về Thiệp Hướng Dẫn mặc định!", delay=5)
+
     @ui.button(label="Quay Lại Hub", emoji="🏠", style=discord.ButtonStyle.secondary, row=2)
     async def back_to_hub_btn(self, interaction: discord.Interaction, button: ui.Button):
         await return_to_hub(interaction, interaction.user, self.bot)
@@ -3668,7 +3742,7 @@ class ClanImageUploadDashboardView(SafeView):
             await self.bot.dismiss_user_panel(interaction.user.id)
 
     async def _start_upload_listener(self, interaction: discord.Interaction, image_type: str):
-        label = "Logo Bát Giác" if image_type == "logo" else "Banner Băng"
+        label = "Logo Bát Giác" if image_type == "logo" else ("Ảnh Chào Mừng" if image_type == "welcome" else "Banner Băng")
         await interaction.response.defer()
         prompt_msg = await interaction.followup.send(
             f"📸 **BƯỚC TIẾP THEO — HÃY GỬI ẢNH {label.upper()} VÀO KHUNG CHAT!**\n"
@@ -3732,6 +3806,12 @@ class ClanImageUploadDashboardView(SafeView):
             self.clan["logo_url"] = saved_uri
             action = "UPDATE_LOGO"
             details = "Tải lên ảnh Logo mới trực tiếp từ thiết bị."
+        elif image_type == "welcome":
+            delete_local_asset(self.clan.get("welcome_image_url"))
+            await self.bot.db.update_clan(self.clan["clan_id"], welcome_image_url=saved_uri)
+            self.clan["welcome_image_url"] = saved_uri
+            action = "UPDATE_WELCOME_IMAGE"
+            details = "Tải lên Ảnh Chào Mừng thành viên mới trực tiếp từ thiết bị."
         else:
             await self.bot.db.update_clan(self.clan["clan_id"], banner_url=saved_uri)
             self.clan["banner_url"] = saved_uri
@@ -5375,16 +5455,13 @@ class RecruitApplyButton(ui.DynamicItem[ui.Button], template=r"clan_recruit:appl
             )
             text_ch = guild.get_channel(int(clan["text_channel_id"])) if clan.get("text_channel_id") else None
             if text_ch:
-                try:
-                    welcome_embed = discord.Embed(
-                        title="👋 THÀNH VIÊN MỚI GIA NHẬP!",
-                        description=f"Nhiệt liệt chào mừng {interaction.user.mention} đã gia nhập băng **{clan['name']}** từ bảng tuyển thành viên!",
-                        color=discord.Color.green(),
-                        timestamp=datetime.now()
-                    )
-                    await text_ch.send(content=interaction.user.mention, embed=welcome_embed, view=WelcomeGreetingView(interaction.user.id))
-                except Exception:
-                    pass
+                await send_clan_welcome_message(
+                    text_ch,
+                    clan,
+                    interaction.user.id,
+                    interaction.user.display_name,
+                    extra_note=" *(Từ bảng tuyển thành viên)*",
+                )
             await interaction.followup.send(f"🎉 Chúc mừng bạn đã gia nhập băng **[{clan['tag']}] {clan['name']}** thành công!", ephemeral=True)
             return
 
@@ -6098,6 +6175,12 @@ class ClanPetView(SafeView):
             return
 
         await self.bot.db.set_pet_action_cooldown(interaction.guild_id, interaction.user.id, action_type)
+        d_pet = await self.bot.db.increment_daily_quest_progress(
+            self.clan["clan_id"], today, DailyQuestTypes.DAILY_PET_CARE, 1
+        )
+        if d_pet["completed_now"]:
+            await self.bot.db.add_clan_exp(self.clan["clan_id"], d_pet["reward_exp"], d_pet["reward_exp"])
+            await self.bot.db.add_pet_coins(self.clan["clan_id"], d_pet["reward_coins"])
         if res["evolved"]:
             await self.bot.db.add_clan_log(
                 clan_id=self.clan["clan_id"],
