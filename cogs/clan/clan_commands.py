@@ -192,7 +192,8 @@ class ClanCommands(commands.Cog):
 
     clan_group = app_commands.Group(
         name="clan",
-        description="Hệ thống lệnh Băng Đảng & Hội Nhóm"
+        description="Hệ thống lệnh Băng Đảng & Hội Nhóm",
+        guild_only=True,
     )
 
     # =========================================================================
@@ -851,6 +852,9 @@ class ClanCommands(commands.Cog):
 
     @clan_group.command(name="checkin", description="Điểm danh hằng ngày nhận EXP băng và điểm cống hiến cá nhân")
     async def clan_checkin(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            await interaction.response.send_message("❌ Lệnh điểm danh chỉ sử dụng được bên trong máy chủ Discord!", ephemeral=True)
+            return
         await interaction.response.defer()
         res = await perform_daily_checkin(self.bot.db, interaction.guild.id, interaction.user.id)
         if not res["ok"]:
@@ -897,6 +901,9 @@ class ClanCommands(commands.Cog):
         loai: Literal["logo", "banner", "role_icon"],
         file: discord.Attachment
     ):
+        if not interaction.guild:
+            await interaction.response.send_message("❌ Lệnh này chỉ sử dụng được bên trong máy chủ Discord!", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=True)
         guild = interaction.guild
         user = interaction.user
