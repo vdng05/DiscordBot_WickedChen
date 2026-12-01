@@ -81,6 +81,16 @@ def resolve_local_asset_file(uri: Optional[str], attachment_name: str) -> Option
     return None
 
 
+def read_local_asset_bytes(uri: Optional[str]) -> Optional[bytes]:
+    """Đọc bytes từ uri nội bộ `local://...` nếu file tồn tại trên đĩa."""
+    if not uri or not uri.startswith(LOCAL_PREFIX):
+        return None
+    path = Path(uri[len(LOCAL_PREFIX):])
+    if path.exists() and path.is_file():
+        return path.read_bytes()
+    return None
+
+
 async def resolve_clan_logo(
     clan: Dict[str, Any],
     files: List[discord.File],

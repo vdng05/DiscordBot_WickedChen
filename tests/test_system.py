@@ -763,8 +763,11 @@ async def run_tests():
     # Test 37: Mở rộng 10 Level, 5 Nhiệm Vụ Ngày, Thiệp Chào Mừng & Đối soát Level Startup
     from utils.constants import LEVELS, DEFAULT_DAILY_QUESTS
     from utils.canvas import generate_clan_welcome_card
+    from utils.image_storage import read_local_asset_bytes
     from utils.ui_components import ClanImageUploadDashboardView
 
+    assert read_local_asset_bytes(None) is None
+    assert read_local_asset_bytes("local://data/clan_assets/not_exists_123.png") is None
     assert len(LEVELS) == 10 and LEVELS[-1]["level"] == 10 and LEVELS[-1]["max_members"] == 150
     assert len(DEFAULT_DAILY_QUESTS) == 5
     w_buf = generate_clan_welcome_card(clan_after_reset, "TanBinh")
