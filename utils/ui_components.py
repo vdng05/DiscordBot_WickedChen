@@ -1070,20 +1070,34 @@ class ApplyClanModal(SafeModal):
             expire_minutes=1440
         )
 
+        clan_members = await self.bot.db.get_clan_members(clan["clan_id"])
+        leader_co_ids = []
+        seen_ids = set()
+        for uid in [int(clan["leader_id"])] + [int(m["user_id"]) for m in clan_members if m.get("rank") in (Ranks.LEADER, Ranks.CO_LEADER)]:
+            if uid not in seen_ids:
+                seen_ids.add(uid)
+                leader_co_ids.append(uid)
+
+        apply_embed = discord.Embed(
+            title="📬 ĐƠN XIN GIA NHẬP BĂNG MỚI!",
+            description=f"Ứng viên: <@{user.id}> ({user.name})\nThời gian nộp: <t:{int(time.time())}:R>",
+            color=discord.Color.blue(),
+            timestamp=datetime.now()
+        )
+        apply_embed.add_field(name="📝 Lời Nhắn", value=note_text, inline=False)
+        apply_embed.set_footer(text="Chủ Băng / Phó Băng có thể duyệt ngay, qua DM hoặc bấm Đóng để ẩn")
+
         text_ch = guild.get_channel(int(clan["text_channel_id"]))
         if text_ch:
-            apply_embed = discord.Embed(
-                title="📬 ĐƠN XIN GIA NHẬP BĂNG MỚI!",
-                description=f"Ứng viên: <@{user.id}> ({user.name})\nThời gian nộp: <t:{int(time.time())}:R>",
-                color=discord.Color.blue(),
-                timestamp=datetime.now()
-            )
-            apply_embed.add_field(name="📝 Lời Nhắn", value=note_text, inline=False)
-            apply_embed.set_footer(text="Các Cán Bộ / Phó Băng vui lòng duyệt đơn bên dưới")
-
             view = RequestView(request_id=req_id, bot=self.bot, is_invite=False)
-            msg = await text_ch.send(content=f"<@&{clan['role_id']}>", embed=apply_embed, view=view)
-            # Cập nhật message_id để tự dọn dẹp nếu hết hạn
+            ping_str = " ".join(f"<@{uid}>" for uid in leader_co_ids)
+            msg = await text_ch.send(
+                content=ping_str or None,
+                embed=apply_embed,
+                view=view,
+                allowed_mentions=discord.AllowedMentions(users=True, roles=False),
+            )
+            # Cập nhật message_id để tự dọn dẹp khi duyệt hoặc hết hạn
             await self.bot.db.update_request_message_id(req_id, msg.id)
 
         # Gửi DM xác nhận cho người nộp đơn
@@ -1098,24 +1112,26 @@ class ApplyClanModal(SafeModal):
         dm_applicant.set_footer(text=guild.name, icon_url=guild.icon.url if guild.icon else None)
         await send_dm_notification(user, dm_applicant)
 
-        # Gửi DM thông báo cho Chủ Băng
-        leader_mem = guild.get_member(int(clan["leader_id"]))
-        if not leader_mem:
-            try:
-                leader_mem = await self.bot.fetch_user(int(clan["leader_id"]))
-            except Exception:
-                leader_mem = None
-        if leader_mem:
-            dm_leader = discord.Embed(
-                title="📬 CÓ ĐƠN XIN GIA NHẬP BĂNG MỚI",
-                description=f"Thành viên <@{user.id}> (**{user.display_name}**) vừa nộp đơn xin gia nhập băng **[{clan['tag']}] {clan['name']}** tại máy chủ **{guild.name}**!",
-                color=discord.Color.gold(),
-                timestamp=datetime.now()
-            )
-            dm_leader.add_field(name="💬 Lời nhắn", value=note_text, inline=False)
-            dm_leader.add_field(name="👉 Thao tác", value="Hãy kiểm tra kênh chat riêng của băng để bấm nút **[✅ Duyệt Đơn]** hoặc **[❌ Từ Chối]**!", inline=False)
-            dm_leader.set_footer(text=guild.name, icon_url=guild.icon.url if guild.icon else None)
-            await send_dm_notification(leader_mem, dm_leader)
+        # Gửi DM trực tiếp kèm nút Duyệt / Từ Chối cho Chủ Băng & các Phó Băng
+        dm_leader = discord.Embed(
+            title="📬 CÓ ĐƠN XIN GIA NHẬP BĂNG MỚI",
+            description=f"Thành viên <@{user.id}> (**{user.display_name}**) vừa nộp đơn xin gia nhập băng **[{clan['tag']}] {clan['name']}** tại máy chủ **{guild.name}**!",
+            color=discord.Color.gold(),
+            timestamp=datetime.now()
+        )
+        dm_leader.add_field(name="💬 Lời nhắn", value=note_text, inline=False)
+        dm_leader.add_field(name="👉 Thao tác", value="Bạn có thể bấm **[✅ Duyệt Đơn]** hoặc **[❌ Từ Chối]** ngay bên dưới!", inline=False)
+        dm_leader.set_footer(text=guild.name, icon_url=guild.icon.url if guild.icon else None)
+
+        for uid in leader_co_ids:
+            target_mgr = guild.get_member(uid)
+            if not target_mgr:
+                try:
+                    target_mgr = await self.bot.fetch_user(uid)
+                except Exception:
+                    target_mgr = None
+            if target_mgr:
+                await send_dm_notification(target_mgr, dm_leader, view=RequestView(request_id=req_id, bot=self.bot, is_invite=False))
 
         await interaction.followup.send(f"✅ Đơn xin gia nhập của bạn đã được gửi đến ban cán bộ băng **[{clan['tag']}] {clan['name']}**!", ephemeral=True)
 
@@ -3245,6 +3261,8 @@ class RequestView(SafeView):
 
         self.accept_btn.label = "Chấp Nhận Lời Mời" if is_invite else "Duyệt Đơn"
         self.reject_btn.label = "Từ Chối Lời Mời" if is_invite else "Từ Chối"
+        if is_invite:
+            self.remove_item(self.dismiss_btn)
 
     @ui.button(label="Chấp Nhận", emoji="✅", style=discord.ButtonStyle.success, custom_id="req_accept_btn")
     async def accept_btn(self, interaction: discord.Interaction, button: ui.Button):
@@ -3258,6 +3276,25 @@ class RequestView(SafeView):
             modal = RejectRequestModal(req_view=self, bot=self.bot)
             await interaction.response.send_modal(modal)
 
+    @ui.button(label="Đóng", emoji="🗑️", style=discord.ButtonStyle.secondary, custom_id="req_dismiss_btn")
+    async def dismiss_btn(self, interaction: discord.Interaction, button: ui.Button):
+        req = await self.bot.db.get_request_by_id(self.request_id)
+        guild_id = interaction.guild_id or (int(req["guild_id"]) if req else None)
+        if not guild_id:
+            await auto_dismiss_notice(interaction, content="❌ Không xác định được máy chủ!", delay=4)
+            return
+        mem = await self.bot.db.get_clan_by_member(guild_id, interaction.user.id)
+        is_admin = bool(interaction.guild and interaction.user.guild_permissions.administrator)
+        if (not mem or (req and mem["clan_id"] != req["clan_id"]) or mem["rank"] not in (Ranks.LEADER, Ranks.CO_LEADER)) and not is_admin:
+            await auto_dismiss_notice(interaction, content="❌ Chỉ **Chủ Băng** hoặc **Phó Băng** mới có quyền đóng thông báo này!", delay=5)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await interaction.message.delete()
+        except Exception:
+            pass
+        await auto_dismiss_notice(interaction, content="🗑️ Đã ẩn thông báo đơn xin gia nhập khỏi kênh chat.", delay=4)
+
     async def _handle_decision(self, interaction: discord.Interaction, decision: str, reason: Optional[str] = None):
         if not interaction.response.is_done():
             await interaction.response.defer(ephemeral=True)
@@ -3270,18 +3307,20 @@ class RequestView(SafeView):
             await interaction.followup.send(f"ℹ️ Yêu cầu này đã được xử lý trước đó với kết quả: **{req['status']}**!", ephemeral=True)
             return
 
-        # Kiểm tra thẩm quyền người bấm
+        # Kiểm tra thẩm quyền người bấm (hỗ trợ cả bấm từ DM lẫn kênh server)
         if req["request_type"] == "INVITE":
             if interaction.user.id != int(req["user_id"]):
                 await interaction.followup.send("❌ Lời mời này không dành cho bạn!", ephemeral=True)
                 return
         else:
             # APPLY: Cần là Cán Bộ trở lên của băng
-            mem = await self.bot.db.get_clan_by_member(interaction.guild_id, interaction.user.id)
+            guild_id = interaction.guild_id or int(req["guild_id"])
+            mem = await self.bot.db.get_clan_by_member(guild_id, interaction.user.id)
+            is_admin = bool(interaction.guild and interaction.user.guild_permissions.administrator)
             if not mem or mem["clan_id"] != req["clan_id"]:
                 await interaction.followup.send("❌ Bạn không thuộc băng này!", ephemeral=True)
                 return
-            if mem["rank"] not in (Ranks.LEADER, Ranks.CO_LEADER, Ranks.OFFICER) and not interaction.user.guild_permissions.administrator:
+            if mem["rank"] not in (Ranks.LEADER, Ranks.CO_LEADER, Ranks.OFFICER) and not is_admin:
                 await interaction.followup.send("❌ Chỉ Cán Bộ trở lên mới có quyền duyệt đơn!", ephemeral=True)
                 return
 
@@ -3400,13 +3439,34 @@ class RequestView(SafeView):
                     dm_inv_rej.set_footer(text=guild.name, icon_url=guild.icon.url if guild.icon else None)
                     await send_dm_notification(inviter, dm_inv_rej)
 
-        # Vô hiệu hóa nút trên tin nhắn gốc
-        for item in self.children:
-            item.disabled = True
-        try:
-            await interaction.message.edit(view=self)
-        except Exception:
-            pass
+        # Dọn dẹp tin nhắn thông báo đơn xin gia nhập trên kênh chat để tránh trôi tin nhắn, hoặc vô hiệu hóa nút trên DM
+        if not self.is_invite:
+            if interaction.guild is not None:
+                try:
+                    await interaction.message.delete()
+                except Exception:
+                    pass
+            else:
+                for item in self.children:
+                    item.disabled = True
+                try:
+                    await interaction.message.edit(view=self)
+                except Exception:
+                    pass
+                if clan and clan.get("text_channel_id") and req.get("message_id"):
+                    ch = guild.get_channel(int(clan["text_channel_id"]))
+                    if ch:
+                        try:
+                            await ch.get_partial_message(int(req["message_id"])).delete()
+                        except Exception:
+                            pass
+        else:
+            for item in self.children:
+                item.disabled = True
+            try:
+                await interaction.message.edit(view=self)
+            except Exception:
+                pass
 
         if decision == "ACCEPTED":
             res_msg = f"🎉 Bạn đã gia nhập băng **[{clan['tag']}] {clan['name']}** thành công!" if self.is_invite else f"✅ Đã chấp nhận <@{req['user_id']}> vào băng **{clan['name']}**!"

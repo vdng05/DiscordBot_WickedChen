@@ -619,12 +619,15 @@ def build_image_settings_embed(
     return embed
 
 
-async def send_dm_notification(user: Any, embed: discord.Embed) -> bool:
+async def send_dm_notification(user: Any, embed: discord.Embed, view: Optional[discord.ui.View] = None) -> bool:
     """Gửi DM thông báo an toàn cho thành viên, bắt mọi lỗi nếu user đóng DM/block bot"""
     if not user:
         return False
     try:
-        await user.send(embed=embed)
+        if view is not None:
+            await user.send(embed=embed, view=view)
+        else:
+            await user.send(embed=embed)
         return True
     except Exception:
         return False
