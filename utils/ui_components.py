@@ -3907,7 +3907,7 @@ class SettingsDashboardView(SafeView):
             discord.SelectOption(label="Đổi Tên / Tag / Khẩu Hiệu", value="rename", emoji="✏️", description="Chỉnh sửa thông tin định danh (cooldown 7 ngày)"),
             discord.SelectOption(label="Cài Đặt Role Băng (Màu sắc, Tên, Hoist...)", value="role_setup", emoji="🛡️", description="Đổi màu, đổi tên, bật tách nhóm hoist hoặc chọn role server"),
             discord.SelectOption(label="Cài Đặt Voice Băng (Công Khai / Nội Bộ)", value="voice_settings", emoji="🔊", description="Chọn tất cả hay chỉ thành viên băng vào Voice & đồng bộ quyền"),
-            discord.SelectOption(label="Cập Nhật Logo & Banner", value="images", emoji="🖼️", description="Tải ảnh lên trực tiếp từ thiết bị hoặc dán link online"),
+            discord.SelectOption(label="Cập Nhật Logo, Banner & Ảnh Chào Mừng", value="images", emoji="🖼️", description="Tải Logo, Banner, Ảnh Chào Mừng thành viên mới hoặc dán link"),
             discord.SelectOption(label="Chế Độ Tuyển Quân", value="join_mode", emoji="🚪", description="Mở Tự Do / Cần Duyệt / Chỉ Nhận Lời Mời"),
             discord.SelectOption(label="Giải Tán Băng Đảng", value="disband", emoji="💥", description="Giải tán băng vĩnh viễn (Chỉ Chủ Băng, bảo mật 2 lớp)")
         ]
