@@ -56,6 +56,7 @@ from utils.text_helper import (
 from utils.image_storage import (
     save_clan_attachment,
     delete_local_asset,
+    read_local_asset_bytes,
     resolve_clan_logo,
     resolve_clan_banner
 )
@@ -3807,7 +3808,6 @@ class ClanImageUploadDashboardView(SafeView):
             action = "UPDATE_LOGO"
             details = "Tải lên ảnh Logo mới trực tiếp từ thiết bị."
         elif image_type == "welcome":
-            delete_local_asset(self.clan.get("welcome_image_url"))
             await self.bot.db.update_clan(self.clan["clan_id"], welcome_image_url=saved_uri)
             self.clan["welcome_image_url"] = saved_uri
             action = "UPDATE_WELCOME_IMAGE"
