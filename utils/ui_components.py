@@ -270,6 +270,36 @@ async def perform_daily_checkin(db: Any, guild_id: int, user_id: int, expected_c
     }
 
 
+async def send_checkin_notify_embed(guild: Optional[discord.Guild], user: discord.abc.User, res: Dict[str, Any]) -> Optional[discord.TextChannel]:
+    """Gửi thông báo điểm danh thành công vào kênh #thong-bao-clan của băng."""
+    clan = res.get("clan")
+    notify_ch = get_clan_notify_channel(guild, clan)
+    if not notify_ch:
+        return None
+    embed = discord.Embed(
+        title="📅 ĐIỂM DANH HẰNG NGÀY THÀNH CÔNG!",
+        description=f"{user.mention} đã điểm danh thành công cho băng **{clan['name']}**!",
+        color=discord.Color.green(),
+        timestamp=datetime.now(),
+    )
+    clan_st = res.get("clan_streak", 0)
+    cnt_today = res.get("daily_checkin_count", 0)
+    streak_7_note = " 🎁 *(Thưởng +50 EXP mốc 7 ngày!)*" if res.get("is_streak_7") else ""
+    embed.add_field(
+        name="🔥 Chuỗi Lửa Băng",
+        value=f"🔥 **{clan_st} ngày** " + ("*(Vừa tăng!)*" if res.get("clan_streak_updated") else f"*(Hôm nay: {cnt_today}/2 người)*") + streak_7_note,
+        inline=True,
+    )
+    embed.add_field(name="🏰 EXP Băng Nhận Được", value=f"**+{res['clan_exp_to_add']}** EXP", inline=True)
+    embed.add_field(name="🏆 Điểm Cống Hiến Cá Nhân", value=f"**+{res['contribution']}** điểm", inline=True)
+    embed.set_footer(text="Hãy duy trì điểm danh hằng ngày cùng anh em!")
+    try:
+        await notify_ch.send(embed=embed)
+    except Exception:
+        return None
+    return notify_ch
+
+
 RENDER_SEMAPHORE = asyncio.Semaphore(3)
 
 
@@ -1740,6 +1770,7 @@ class ClanInfoView(SafeView):
             if res.get("clan_streak_updated")
             else f"🔥 Chuỗi Lửa Băng: **{clan_st} ngày** *(Hôm nay: {cnt_today}/2 người điểm danh)*"
         )
+        await send_checkin_notify_embed(interaction.guild, interaction.user, res)
         await auto_dismiss_notice(
             interaction,
             content=(
@@ -5847,6 +5878,7 @@ class ClanMissionHubView(SafeView):
             if res.get("clan_streak_updated")
             else f"🔥 Chuỗi Lửa Băng: **{clan_st} ngày** *(Hôm nay: {cnt_today}/2 người điểm danh)*"
         )
+        await send_checkin_notify_embed(interaction.guild, interaction.user, res)
         await auto_dismiss_notice(
             interaction,
             content=(

@@ -53,6 +53,7 @@ from utils.ui_components import (
     validate_linkable_role,
     link_role_to_clan,
     perform_daily_checkin,
+    send_checkin_notify_embed,
     open_clan_pet_screen
 )
 from utils.time_helper import (
@@ -804,10 +805,10 @@ class ClanCommands(commands.Cog):
         if not interaction.guild:
             await interaction.response.send_message("❌ Lệnh điểm danh chỉ sử dụng được bên trong máy chủ Discord!", ephemeral=True)
             return
-        await interaction.response.defer()
+        await interaction.response.defer(ephemeral=True)
         res = await perform_daily_checkin(self.bot.db, interaction.guild.id, interaction.user.id)
         if not res["ok"]:
-            await interaction.followup.send(res["error"])
+            await interaction.followup.send(res["error"], ephemeral=True)
             return
 
         clan = res["clan"]
@@ -819,25 +820,14 @@ class ClanCommands(commands.Cog):
             if st_state and int(st_state.get("streak_nick_enabled") or 0) == 1:
                 from utils.streak_nick import sync_member_streak_nick
                 asyncio.create_task(sync_member_streak_nick(self.bot.db, interaction.user, clan["clan_id"], res["clan_streak"], notify_on_overflow=True))
-        embed = discord.Embed(
-            title="📅 ĐIỂM DANH HẰNG NGÀY THÀNH CÔNG!",
-            description=f"Bạn đã điểm danh thành công cho băng **{clan['name']}**!",
-            color=discord.Color.green(),
-            timestamp=datetime.now()
-        )
-        clan_st = res.get("clan_streak", 0)
-        cnt_today = res.get("daily_checkin_count", 0)
-        streak_7_note = " 🎁 *(Thưởng +50 EXP mốc 7 ngày!)*" if res["is_streak_7"] else ""
-        embed.add_field(
-            name="🔥 Chuỗi Lửa Băng",
-            value=f"🔥 **{clan_st} ngày** " + ("*(Vừa tăng!)*" if res.get("clan_streak_updated") else f"*(Hôm nay: {cnt_today}/2 người)*") + streak_7_note,
-            inline=True
-        )
-        embed.add_field(name="🏰 EXP Băng Nhận Được", value=f"**+{res['clan_exp_to_add']}** EXP", inline=True)
-        embed.add_field(name="🏆 Điểm Cống Hiến Cá Nhân", value=f"**+{res['contribution']}** điểm", inline=True)
-        embed.set_footer(text="Hãy duy trì điểm danh hằng ngày cùng anh em!")
 
-        await interaction.followup.send(embed=embed)
+        notify_ch = await send_checkin_notify_embed(interaction.guild, interaction.user, res)
+        confirm_msg = (
+            f"✅ Điểm danh thành công! Đã gửi thông báo tại {notify_ch.mention}."
+            if notify_ch
+            else "✅ Điểm danh thành công!"
+        )
+        await interaction.followup.send(confirm_msg, ephemeral=True)
 
     @clan_group.command(name="upload-image", description="Tải lên trực tiếp ảnh Logo, Banner hoặc Icon riêng cho Role của Băng")
     @app_commands.describe(
