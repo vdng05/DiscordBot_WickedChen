@@ -34,6 +34,7 @@ from utils.embeds import (
 )
 from utils.ui_components import (
     CreateClanModal,
+    InviteReasonModal,
     SettingsDashboardView,
     DisbandClanModal,
     ApplyClanModal,
@@ -350,90 +351,38 @@ class ClanCommands(commands.Cog):
     @clan_group.command(name="invite", description="Gửi lời mời tham gia băng đến một người bạn (Cán Bộ trở lên)")
     @app_commands.describe(user="Người bạn muốn mời vào băng")
     async def clan_invite(self, interaction: discord.Interaction, user: discord.Member):
-        await interaction.response.defer()
         guild = interaction.guild
         inviter = interaction.user
 
         clan = await self.bot.db.get_clan_by_member(guild.id, inviter.id)
         if not clan:
-            await interaction.followup.send("❌ Bạn chưa tham gia bất kỳ băng nào!")
+            await interaction.response.send_message("❌ Bạn chưa tham gia bất kỳ băng nào!", ephemeral=True)
             return
 
         inviter_rank = clan["rank"]
         if RANK_WEIGHTS.get(inviter_rank, 0) < RANK_WEIGHTS[Ranks.OFFICER] and not inviter.guild_permissions.administrator:
-            await interaction.followup.send("❌ Chỉ có Cán Bộ (OFFICER) trở lên mới có quyền gửi lời mời gia nhập!")
+            await interaction.response.send_message("❌ Chỉ có Cán Bộ (OFFICER) trở lên mới có quyền gửi lời mời gia nhập!", ephemeral=True)
             return
 
         cur_count = await self.bot.db.get_member_count(clan["clan_id"])
         if cur_count >= clan["max_members"]:
-            await interaction.followup.send(f"❌ Băng đã đạt giới hạn tối đa sĩ số ({cur_count}/{clan['max_members']})! Hãy nâng cấp Level băng để mở rộng chỗ.")
+            await interaction.response.send_message(f"❌ Băng đã đạt giới hạn tối đa sĩ số ({cur_count}/{clan['max_members']})! Hãy nâng cấp Level băng để mở rộng chỗ.", ephemeral=True)
             return
 
         if user.bot:
-            await interaction.followup.send("❌ Không thể mời Bot Discord vào băng!")
+            await interaction.response.send_message("❌ Không thể mời Bot Discord vào băng!", ephemeral=True)
             return
 
         if user.id == inviter.id:
-            await interaction.followup.send("❌ Bạn không thể tự mời chính mình!")
+            await interaction.response.send_message("❌ Bạn không thể tự mời chính mình!", ephemeral=True)
             return
 
         existing = await self.bot.db.get_clan_by_member(guild.id, user.id)
         if existing:
-            await interaction.followup.send(f"❌ Người dùng này đã tham gia băng **{existing['name']}** rồi!")
+            await interaction.response.send_message(f"❌ Người dùng này đã tham gia băng **{existing['name']}** rồi!", ephemeral=True)
             return
 
-        # Tạo request trong DB
-        expires_at = int(time.time()) + (15 * 60)
-        req_id = await self.bot.db.create_request(
-            clan_id=clan["clan_id"],
-            guild_id=guild.id,
-            user_id=user.id,
-            actor_id=inviter.id,
-            request_type="INVITE",
-            expire_minutes=15
-        )
-
-        embed = discord.Embed(
-            title="💌 BẠN NHẬN ĐƯỢC LỜI MỜI GIA NHẬP BĂNG ĐẢNG",
-            description=f"Chào {user.mention}!\nCán Bộ <@{inviter.id}> đã gửi lời mời bạn gia nhập băng **[{clan['tag']}] {clan['name']}** tại máy chủ **{guild.name}**!",
-            color=discord.Color.blue(),
-            timestamp=datetime.now()
-        )
-        embed.add_field(name="🏰 Tên Băng", value=f"[{clan['tag']}] {clan['name']}", inline=True)
-        embed.add_field(name="👑 Chủ Băng", value=f"<@{clan['leader_id']}>", inline=True)
-        embed.add_field(name="⏳ Hạn Lời Mời", value=f"<t:{expires_at}:R>", inline=True)
-        embed.add_field(name="📜 Khẩu Hiệu", value=clan.get("description") or "Chưa có khẩu hiệu.", inline=False)
-        embed.set_footer(text=f"{guild.name} • Bấm nút bên dưới để Chấp Nhận hoặc Từ Chối", icon_url=guild.icon.url if guild.icon else None)
-
-        view = RequestView(request_id=req_id, bot=self.bot, is_invite=True)
-        msg = None
-        sent_where = None
-
-        # Ưu tiên gửi trực tiếp kèm nút bấm qua DM để không bị kẹt kênh riêng
-        try:
-            msg = await user.send(embed=embed, view=view)
-            sent_where = "DM"
-        except (discord.Forbidden, discord.HTTPException):
-            private_ids = {
-                int(x) for x in (clan.get("text_channel_id"), clan.get("notify_channel_id"), clan.get("log_channel_id")) if x
-            }
-            if interaction.channel and interaction.channel.id not in private_ids:
-                if interaction.channel.permissions_for(user).view_channel and interaction.channel.permissions_for(guild.me).send_messages:
-                    msg = await interaction.followup.send(content=user.mention, embed=embed, view=view)
-                    sent_where = f"<#{interaction.channel.id}>"
-
-        if not msg:
-            await self.bot.db.update_request_status(req_id, "EXPIRED")
-            await interaction.followup.send(
-                f"❌ Không thể gửi lời mời tới {user.mention} vì họ đã **khóa tin nhắn riêng (DM)** và không thể xem kênh này! Hãy mời ở một kênh công khai.",
-                ephemeral=True
-            )
-            return
-
-        # Lưu message_id
-        await self.bot.db.update_request_message_id(req_id, msg.id)
-        if sent_where == "DM":
-            await interaction.followup.send(f"✅ Đã gửi lời mời tham gia băng tới {user.mention} qua tin nhắn riêng (DM) thành công!", ephemeral=True)
+        await interaction.response.send_modal(InviteReasonModal(clan=clan, target_user=user, bot=self.bot))
 
     @clan_group.command(name="apply", description="Nộp đơn xin gia nhập một băng đảng")
     @app_commands.describe(ten_bang="Tên hoặc Tag của băng muốn xin vào (bỏ trống để chọn danh sách)")
