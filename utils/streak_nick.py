@@ -84,8 +84,9 @@ async def _send_overflow_notice(db: Any, member: discord.Member, clan_id: int, b
         pass
     try:
         clan = await db.get_clan_by_id(clan_id)
-        if clan and clan.get("text_channel_id"):
-            ch = member.guild.get_channel(int(clan["text_channel_id"]))
+        if clan:
+            from utils.text_helper import get_clan_notify_channel
+            ch = get_clan_notify_channel(member.guild, clan)
             if ch:
                 await ch.send(f"{member.mention} {msg}")
     except Exception:

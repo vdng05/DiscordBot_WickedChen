@@ -166,3 +166,109 @@ async def get_or_create_recruit_channel(guild: discord.Guild) -> tuple[Optional[
         return None, f"❌ Bot thiếu quyền gửi tin nhắn / nhúng Embed trong kênh {recruit_ch.mention}!"
 
     return recruit_ch, None
+
+
+def get_clan_notify_channel(guild: Optional[discord.Guild], clan: Optional[dict]) -> Optional[discord.TextChannel]:
+    """Trả về kênh #thong-bao-clan của băng (fallback về text_channel_id nếu chưa có)."""
+    if not guild or not clan:
+        return None
+    for key in ("notify_channel_id", "text_channel_id"):
+        cid = clan.get(key)
+        if cid:
+            ch = guild.get_channel(int(cid))
+            if ch:
+                return ch
+    return None
+
+
+def build_clan_notify_overwrites(
+    guild: discord.Guild,
+    clan_role: Optional[discord.Role],
+    leader_member: Optional[discord.abc.Snowflake] = None,
+) -> dict:
+    """Tạo bộ quyền cho kênh #thong-bao-clan: thành viên chỉ đọc, Chủ Băng được nhắn & xóa tin nhắn."""
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False, send_messages=False),
+        guild.me: discord.PermissionOverwrite(
+            view_channel=True,
+            send_messages=True,
+            embed_links=True,
+            attach_files=True,
+            manage_messages=True,
+            manage_channels=True,
+            read_message_history=True,
+        ),
+    }
+    if clan_role:
+        overwrites[clan_role] = discord.PermissionOverwrite(
+            view_channel=True,
+            send_messages=False,
+            read_message_history=True,
+        )
+    if leader_member:
+        overwrites[leader_member] = discord.PermissionOverwrite(
+            view_channel=True,
+            send_messages=True,
+            embed_links=True,
+            attach_files=True,
+            manage_messages=True,
+            read_message_history=True,
+        )
+    return overwrites
+
+
+async def ensure_clan_notify_channel(
+    guild: discord.Guild,
+    clan: dict,
+    db: Any,
+    category: Optional[discord.CategoryChannel] = None,
+) -> Optional[discord.TextChannel]:
+    """Đảm bảo băng có kênh #thong-bao-clan và đồng bộ quyền nhắn/xóa tin cho Chủ Băng."""
+    role = guild.get_role(int(clan["role_id"])) if clan.get("role_id") else None
+    leader_id = int(clan["leader_id"]) if clan.get("leader_id") else None
+    leader_obj = guild.get_member(leader_id) if leader_id else None
+    if not leader_obj and leader_id:
+        leader_obj = discord.Object(id=leader_id)
+
+    notify_ch = guild.get_channel(int(clan["notify_channel_id"])) if clan.get("notify_channel_id") else None
+    if not notify_ch and role:
+        if not category and clan.get("text_channel_id"):
+            t_ch = guild.get_channel(int(clan["text_channel_id"]))
+            category = t_ch.category if t_ch else None
+        if not category or len(category.channels) >= 49:
+            config = await db.get_guild_config(guild.id)
+            if config:
+                category = await get_available_clan_category(guild, db, config, needed_slots=1)
+
+        clean_slug = to_channel_slug(clan["name"])[:30]
+        expected_name = f"📢・thong-bao-{clean_slug}"[:35]
+        try:
+            notify_ch = await guild.create_text_channel(
+                name=expected_name,
+                category=category,
+                topic=f"Kênh thông báo chính thức của Băng [{clan['tag']}] {clan['name']} (Bot & Chủ Băng)",
+                overwrites=build_clan_notify_overwrites(guild, role, leader_obj),
+                reason="Tạo/Khôi phục kênh thông báo riêng cho Băng Đảng",
+            )
+            await db.update_clan(clan["clan_id"], notify_channel_id=str(notify_ch.id))
+            clan["notify_channel_id"] = str(notify_ch.id)
+        except Exception as e:
+            logger.warning(f"Không thể tạo kênh thông báo cho băng {clan.get('clan_id')}: {e}")
+            return None
+    elif notify_ch and leader_obj:
+        try:
+            cur_ow = notify_ch.overwrites_for(leader_obj)
+            if cur_ow.send_messages is not True or cur_ow.manage_messages is not True or cur_ow.view_channel is not True:
+                await notify_ch.set_permissions(
+                    leader_obj,
+                    view_channel=True,
+                    send_messages=True,
+                    embed_links=True,
+                    attach_files=True,
+                    manage_messages=True,
+                    read_message_history=True,
+                    reason="Đồng bộ quyền nhắn & xóa tin nhắn kênh thông báo cho Chủ Băng",
+                )
+        except Exception as e:
+            logger.debug(f"Không thể cập nhật quyền Chủ Băng trên kênh thông báo {notify_ch.id}: {e}")
+    return notify_ch

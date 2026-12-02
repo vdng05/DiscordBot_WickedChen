@@ -198,6 +198,13 @@ class ClanAdmin(commands.Cog):
                 except Exception as e:
                     issues.append(f"Không thể tạo lại kênh nhật ký cho băng **{c['name']}**: {e}")
 
+            from utils.text_helper import ensure_clan_notify_channel
+            had_notify = bool(c.get("notify_channel_id") and guild.get_channel(int(c["notify_channel_id"])))
+            n_ch = await ensure_clan_notify_channel(guild, c, self.bot.db, category=category)
+            if not had_notify and n_ch:
+                channels_fixed += 1
+                issues.append(f"Tạo/Khôi phục kênh thông báo cho băng **{c['name']}** ({n_ch.mention}).")
+
             voice_ch = guild.get_channel(int(c["voice_channel_id"])) if c.get("voice_channel_id") else None
             db_members = await self.bot.db.get_clan_members(c["clan_id"])
             if not voice_ch and role:

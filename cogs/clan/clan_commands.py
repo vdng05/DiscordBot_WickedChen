@@ -415,7 +415,7 @@ class ClanCommands(commands.Cog):
             sent_where = "DM"
         except (discord.Forbidden, discord.HTTPException):
             private_ids = {
-                int(x) for x in (clan.get("text_channel_id"), clan.get("log_channel_id")) if x
+                int(x) for x in (clan.get("text_channel_id"), clan.get("notify_channel_id"), clan.get("log_channel_id")) if x
             }
             if interaction.channel and interaction.channel.id not in private_ids:
                 if interaction.channel.permissions_for(user).view_channel and interaction.channel.permissions_for(guild.me).send_messages:

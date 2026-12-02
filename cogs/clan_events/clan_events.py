@@ -24,6 +24,7 @@ from utils.time_helper import (
     get_today_vn_string,
 )
 from utils.logger import setup_logging
+from utils.text_helper import get_clan_notify_channel, ensure_clan_notify_channel
 
 logger = setup_logging("ClanEvents")
 
@@ -102,7 +103,7 @@ class ClanEvents(commands.Cog):
         if quest_res["completed_now"]:
             await self.bot.db.add_clan_exp(clan["clan_id"], quest_res["reward_exp"], quest_res["reward_exp"])
             await self.bot.db.add_pet_coins(clan["clan_id"], 100)
-            text_ch = message.guild.get_channel(int(clan["text_channel_id"]))
+            text_ch = get_clan_notify_channel(message.guild, clan)
             if text_ch:
                 embed = discord.Embed(
                     title="🎯 HOÀN THÀNH NHIỆM VỤ TUẦN!",
@@ -219,8 +220,8 @@ class ClanEvents(commands.Cog):
                             target_ch = None
                             if req.get("clan_id"):
                                 c = await self.bot.db.get_clan_by_id(req["clan_id"])
-                                if c and c.get("text_channel_id"):
-                                    target_ch = guild.get_channel(int(c["text_channel_id"]))
+                                if c:
+                                    target_ch = get_clan_notify_channel(guild, c)
 
                             channels_to_check = [target_ch] if target_ch else guild.text_channels[:5]
                             for ch in channels_to_check:
@@ -376,6 +377,7 @@ class ClanEvents(commands.Cog):
                 supports_role_icon = "ROLE_ICONS" in getattr(guild, "features", [])
                 for c in clans:
                     try:
+                        await ensure_clan_notify_channel(guild, c, self.bot.db)
                         await sync_clan_voice_permissions(guild, c, db=self.bot.db)
                         if supports_role_icon and c.get("role_id"):
                             role = guild.get_role(int(c["role_id"]))
@@ -440,11 +442,8 @@ class ClanEvents(commands.Cog):
             try:
                 clans = await self.bot.db.get_all_clans_in_guild(guild.id)
                 for clan in clans:
-                    text_ch_id = clan.get("text_channel_id")
                     role_id = clan.get("role_id")
-                    if not text_ch_id:
-                        continue
-                    channel = guild.get_channel(int(text_ch_id))
+                    channel = get_clan_notify_channel(guild, clan)
                     if not channel:
                         continue
 
@@ -530,7 +529,25 @@ class ClanEvents(commands.Cog):
                     details=f"Chủ Băng cũ đã rời khỏi server. Quyền Chủ Băng tự động trao cho <@{successor['user_id']}>."
                 )
 
-                text_ch = guild.get_channel(int(clan["text_channel_id"]))
+                if clan.get("notify_channel_id"):
+                    n_ch = guild.get_channel(int(clan["notify_channel_id"]))
+                    if n_ch:
+                        try:
+                            succ_obj = guild.get_member(int(successor["user_id"])) or discord.Object(id=int(successor["user_id"]))
+                            await n_ch.set_permissions(
+                                succ_obj,
+                                view_channel=True,
+                                send_messages=True,
+                                embed_links=True,
+                                attach_files=True,
+                                manage_messages=True,
+                                read_message_history=True,
+                                reason="Tự động chuyển giao quyền Chủ Băng mới",
+                            )
+                        except Exception:
+                            pass
+
+                text_ch = get_clan_notify_channel(guild, clan)
                 if text_ch:
                     embed = discord.Embed(
                         title="👑 TỰ ĐỘNG CHUYỂN GIAO QUYỀN CHỦ BĂNG",
@@ -656,8 +673,8 @@ class ClanEvents(commands.Cog):
                 description=f"Cán mốc cấp độ {lvl_info['level']} ({lvl_info['title']}) - {lvl_info['perks']}"
             )
 
-            # Thông báo vào kênh chat
-            text_ch = guild.get_channel(int(clan["text_channel_id"]))
+            # Thông báo vào kênh thông báo băng
+            text_ch = get_clan_notify_channel(guild, clan)
             if text_ch:
                 embed = discord.Embed(
                     title=f"🎉 CHÚC MỪNG BĂNG ĐÃ THĂNG CẤP LÊN LEVEL {lvl_info['level']}! 🎉",

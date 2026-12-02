@@ -51,7 +51,9 @@ from utils.text_helper import (
     to_channel_slug,
     auto_dismiss_notice,
     get_available_clan_category,
-    get_or_create_recruit_channel
+    get_or_create_recruit_channel,
+    get_clan_notify_channel,
+    build_clan_notify_overwrites,
 )
 from utils.image_storage import (
     save_clan_attachment,
@@ -138,7 +140,7 @@ async def link_role_to_clan(
     old_role_id = clan.get("role_id")
     old_role = guild.get_role(int(old_role_id)) if old_role_id else None
 
-    for ch_key in ("text_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
+    for ch_key in ("text_channel_id", "notify_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
         ch_id = clan.get(ch_key)
         if not ch_id:
             continue
@@ -148,13 +150,13 @@ async def link_role_to_clan(
         try:
             if old_role and old_role.id != new_role.id:
                 await ch.set_permissions(old_role, overwrite=None, reason="Đổi role clan")
-            if ch_key == "log_channel_id":
+            if ch_key in ("log_channel_id", "notify_channel_id"):
                 await ch.set_permissions(
                     new_role,
                     view_channel=True,
                     send_messages=False,
                     read_message_history=True,
-                    reason="Gán role mới cho kênh nhật ký clan",
+                    reason="Gán role mới cho kênh nhật ký / thông báo clan",
                 )
             elif ch_key in ("voice_channel_id", "extra_voice_channel_id"):
                 await ch.set_permissions(
@@ -477,11 +479,12 @@ class CreateClanModal(SafeModal, title="🏰 Thành Lập Băng Đảng Mới"):
             )
 
             # 2. Lấy Category an toàn (tự mở rộng Category nối tiếp nếu gần chạm trần 50 kênh Discord)
-            category = await get_available_clan_category(guild, self.bot.db, config, needed_slots=3)
+            category = await get_available_clan_category(guild, self.bot.db, config, needed_slots=4)
 
             from utils.text_helper import to_channel_slug
             clean_channel_slug = to_channel_slug(name)[:30]
             text_channel_name = f"💬・{clean_channel_slug}"
+            notify_channel_name = f"📢・thong-bao-{clean_channel_slug}"[:35]
             log_channel_name = f"📜・nhat-ky-{clean_channel_slug}"[:35]
             voice_channel_name = f"🔊・[{tag}] Phòng Sinh Hoạt"
 
@@ -523,6 +526,14 @@ class CreateClanModal(SafeModal, title="🏰 Thành Lập Băng Đảng Mới"):
                 overwrites=text_overwrites
             )
 
+            notify_overwrites = build_clan_notify_overwrites(guild, clan_role, user)
+            notify_channel = await guild.create_text_channel(
+                name=notify_channel_name,
+                category=category,
+                topic=f"Kênh thông báo chính thức của Băng [{tag}] {name} (Bot & Chủ Băng)",
+                overwrites=notify_overwrites
+            )
+
             log_channel = await guild.create_text_channel(
                 name=log_channel_name,
                 category=category,
@@ -550,7 +561,8 @@ class CreateClanModal(SafeModal, title="🏰 Thành Lập Băng Đảng Mới"):
                 voice_channel_id=voice_channel.id,
                 leader_id=user.id,
                 color_hex="#5865F2",
-                log_channel_id=log_channel.id
+                log_channel_id=log_channel.id,
+                notify_channel_id=notify_channel.id
             )
 
             await self.bot.db.add_member(
@@ -700,6 +712,13 @@ class RenameClanModal(SafeModal):
                 await text_ch.edit(name=f"💬・{clean_slug}", topic=f"Kênh sinh hoạt chính thức của Băng [{tag}] {name} | Khẩu hiệu: {slogan}")
             except Exception as e:
                 logger.warn(f"Không thể đổi tên text channel: {e}")
+
+        notify_ch = guild.get_channel(int(self.clan["notify_channel_id"])) if self.clan.get("notify_channel_id") else None
+        if notify_ch:
+            try:
+                await notify_ch.edit(name=f"📢・thong-bao-{clean_slug}"[:35], topic=f"Kênh thông báo chính thức của Băng [{tag}] {name} (Bot & Chủ Băng)")
+            except Exception as e:
+                logger.warn(f"Không thể đổi tên notify channel: {e}")
 
         voice_ch = guild.get_channel(int(self.clan["voice_channel_id"])) if self.clan.get("voice_channel_id") else None
         if voice_ch:
@@ -1038,7 +1057,7 @@ class ApplyClanModal(SafeModal):
             )
 
             # Chào mừng trong kênh chat riêng
-            text_ch = guild.get_channel(int(clan["text_channel_id"])) if clan.get("text_channel_id") else None
+            text_ch = get_clan_notify_channel(guild, clan)
             if text_ch:
                 await send_clan_welcome_message(text_ch, clan, user.id, user.display_name)
 
@@ -1087,7 +1106,7 @@ class ApplyClanModal(SafeModal):
         apply_embed.add_field(name="📝 Lời Nhắn", value=note_text, inline=False)
         apply_embed.set_footer(text="Chủ Băng / Phó Băng có thể duyệt ngay, qua DM hoặc bấm Đóng để ẩn")
 
-        text_ch = guild.get_channel(int(clan["text_channel_id"]))
+        text_ch = get_clan_notify_channel(guild, clan)
         if text_ch:
             view = RequestView(request_id=req_id, bot=self.bot, is_invite=False)
             ping_str = " ".join(f"<@{uid}>" for uid in leader_co_ids)
@@ -1166,7 +1185,7 @@ class DisbandClanModal(SafeModal):
         await self.bot.db.delete_clan(clan_id)
 
         # 2. Xóa các kênh
-        for ch_key in ("text_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
+        for ch_key in ("text_channel_id", "notify_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
             ch_id = self.clan.get(ch_key)
             if ch_id:
                 ch = guild.get_channel(int(ch_id))
@@ -1365,10 +1384,7 @@ class ClanChallengeModal(SafeModal, title="⚔️ Soạn Thư Thách Đấu Băn
 
         sent_names = []
         for t_clan in targets:
-            ch_id = t_clan.get("text_channel_id")
-            if not ch_id:
-                continue
-            target_ch = guild.get_channel(int(ch_id))
+            target_ch = get_clan_notify_channel(guild, t_clan)
             if not target_ch:
                 continue
 
@@ -1418,7 +1434,7 @@ class ClanChallengeModal(SafeModal, title="⚔️ Soạn Thư Thách Đấu Băn
             details=f"Gửi thư thách đấu tựa game {game} tới {target_summary}."
         )
 
-        src_ch = guild.get_channel(int(self.source_clan["text_channel_id"])) if self.source_clan.get("text_channel_id") else None
+        src_ch = get_clan_notify_channel(guild, self.source_clan)
         if src_ch:
             try:
                 src_files: List[discord.File] = []
@@ -1490,8 +1506,8 @@ class ClanChallengeResponseView(SafeView):
         )
         await interaction.edit_original_response(embed=new_embed, view=self)
 
-        # Báo tin về kênh băng gửi thư
-        src_ch = interaction.guild.get_channel(int(self.source_clan["text_channel_id"])) if self.source_clan.get("text_channel_id") else None
+        # Báo tin về kênh thông báo băng gửi thư
+        src_ch = get_clan_notify_channel(interaction.guild, self.source_clan)
         if src_ch:
             if accepted:
                 notify_embed = discord.Embed(
@@ -2313,17 +2329,16 @@ class LeaveClanConfirmView(SafeView):
             details=f"<@{user.id}> đã tự nguyện rời khỏi băng."
         )
 
-        # Thông báo vào kênh riêng của clan
-        if clan.get("text_channel_id"):
-            ch = guild.get_channel(int(clan["text_channel_id"]))
-            if ch:
-                embed = discord.Embed(
-                    title="🚪 THÀNH VIÊN RỜI BĂNG",
-                    description=f"<@{user.id}> (**{user.display_name}**) đã tự nguyện rời khỏi băng **{clan['name']}**.",
-                    color=discord.Color.light_grey(),
-                    timestamp=datetime.now()
-                )
-                await ch.send(embed=embed)
+        # Thông báo vào kênh thông báo riêng của clan
+        ch = get_clan_notify_channel(guild, clan)
+        if ch:
+            embed = discord.Embed(
+                title="🚪 THÀNH VIÊN RỜI BĂNG",
+                description=f"<@{user.id}> (**{user.display_name}**) đã tự nguyện rời khỏi băng **{clan['name']}**.",
+                color=discord.Color.light_grey(),
+                timestamp=datetime.now()
+            )
+            await ch.send(embed=embed)
 
         for item in self.children:
             item.disabled = True
@@ -2404,17 +2419,16 @@ class KickMemberModal(SafeModal):
         dm_embed.set_footer(text=guild.name, icon_url=guild.icon.url if guild.icon else None)
         await send_dm_notification(self.target_member, dm_embed)
 
-        # Thông báo trong kênh chat riêng
-        if self.clan.get("text_channel_id"):
-            ch = guild.get_channel(int(self.clan["text_channel_id"]))
-            if ch:
-                embed = discord.Embed(
-                    title="👢 THÀNH VIÊN BỊ TRỤC XUẤT",
-                    description=f"<@{self.target_member.id}> đã bị trục xuất khỏi băng bởi <@{interaction.user.id}>.\n💬 **Lý do:** {reason}",
-                    color=discord.Color.red(),
-                    timestamp=datetime.now()
-                )
-                await ch.send(embed=embed)
+        # Thông báo trong kênh thông báo riêng
+        ch = get_clan_notify_channel(guild, self.clan)
+        if ch:
+            embed = discord.Embed(
+                title="👢 THÀNH VIÊN BỊ TRỤC XUẤT",
+                description=f"<@{self.target_member.id}> đã bị trục xuất khỏi băng bởi <@{interaction.user.id}>.\n💬 **Lý do:** {reason}",
+                color=discord.Color.red(),
+                timestamp=datetime.now()
+            )
+            await ch.send(embed=embed)
 
         await interaction.followup.send(f"✅ Đã trục xuất <@{self.target_member.id}> thành công và gửi thông báo lý do qua DM!", ephemeral=True)
 
@@ -2525,16 +2539,15 @@ class PromoteSelectDropdown(ui.Select):
             details=f"<@{interaction.user.id}> đã thăng chức cho <@{target_uid}> lên {RANK_NAMES[new_rank]}."
         )
 
-        if self.clan.get("text_channel_id"):
-            ch = guild.get_channel(int(self.clan["text_channel_id"]))
-            if ch:
-                embed = discord.Embed(
-                    title="🎉 THĂNG CHỨC THÀNH VIÊN",
-                    description=f"Chúc mừng <@{target_uid}> đã được thăng chức lên **{RANK_NAMES[new_rank]}** bởi <@{interaction.user.id}>!",
-                    color=discord.Color.gold(),
-                    timestamp=datetime.now()
-                )
-                await ch.send(embed=embed)
+        ch = get_clan_notify_channel(guild, self.clan)
+        if ch:
+            embed = discord.Embed(
+                title="🎉 THĂNG CHỨC THÀNH VIÊN",
+                description=f"Chúc mừng <@{target_uid}> đã được thăng chức lên **{RANK_NAMES[new_rank]}** bởi <@{interaction.user.id}>!",
+                color=discord.Color.gold(),
+                timestamp=datetime.now()
+            )
+            await ch.send(embed=embed)
 
         # Gửi DM thông báo thăng chức cho thành viên
         target_mem = guild.get_member(target_uid)
@@ -2614,16 +2627,15 @@ class DemoteSelectDropdown(ui.Select):
             details=f"<@{interaction.user.id}> đã giáng chức <@{target_uid}> xuống {RANK_NAMES[new_rank]}."
         )
 
-        if self.clan.get("text_channel_id"):
-            ch = guild.get_channel(int(self.clan["text_channel_id"]))
-            if ch:
-                embed = discord.Embed(
-                    title="📉 GIÁNG CHỨC THÀNH VIÊN",
-                    description=f"<@{target_uid}> đã bị giáng chức xuống **{RANK_NAMES[new_rank]}** bởi <@{interaction.user.id}>.",
-                    color=discord.Color.orange(),
-                    timestamp=datetime.now()
-                )
-                await ch.send(embed=embed)
+        ch = get_clan_notify_channel(guild, self.clan)
+        if ch:
+            embed = discord.Embed(
+                title="📉 GIÁNG CHỨC THÀNH VIÊN",
+                description=f"<@{target_uid}> đã bị giáng chức xuống **{RANK_NAMES[new_rank]}** bởi <@{interaction.user.id}>.",
+                color=discord.Color.orange(),
+                timestamp=datetime.now()
+            )
+            await ch.send(embed=embed)
 
         # Gửi DM thông báo giáng chức cho thành viên
         target_mem = guild.get_member(target_uid)
@@ -3375,8 +3387,8 @@ class RequestView(SafeView):
                 details=f"<@{req['user_id']}> gia nhập băng."
             )
 
-            # Chào mừng trong kênh chat
-            text_ch = guild.get_channel(int(clan["text_channel_id"])) if clan.get("text_channel_id") else None
+            # Chào mừng trong kênh thông báo băng
+            text_ch = get_clan_notify_channel(guild, clan)
             if text_ch:
                 m_name = target_user.display_name if target_user else "Thành viên mới"
                 await send_clan_welcome_message(text_ch, clan, int(req["user_id"]), m_name)
@@ -3453,8 +3465,8 @@ class RequestView(SafeView):
                     await interaction.message.edit(view=self)
                 except Exception:
                     pass
-                if clan and clan.get("text_channel_id") and req.get("message_id"):
-                    ch = guild.get_channel(int(clan["text_channel_id"]))
+                if clan and req.get("message_id"):
+                    ch = get_clan_notify_channel(guild, clan)
                     if ch:
                         try:
                             await ch.get_partial_message(int(req["message_id"])).delete()
@@ -4594,8 +4606,29 @@ class TransferConfirmView(SafeView):
             details=f"<@{self.old_leader_id}> đã trao quyền Chủ Băng cho <@{self.new_leader_id}>."
         )
 
-        # Thông báo vào kênh chat băng
-        text_ch = interaction.guild.get_channel(int(self.clan["text_channel_id"]))
+        # Cập nhật quyền nhắn & xóa tin trên kênh #thong-bao-clan cho Chủ Băng mới
+        if self.clan.get("notify_channel_id"):
+            notify_ch_perm = interaction.guild.get_channel(int(self.clan["notify_channel_id"]))
+            if notify_ch_perm:
+                try:
+                    old_mem = interaction.guild.get_member(self.old_leader_id) or discord.Object(id=self.old_leader_id)
+                    new_mem = interaction.guild.get_member(self.new_leader_id) or discord.Object(id=self.new_leader_id)
+                    await notify_ch_perm.set_permissions(old_mem, overwrite=None, reason="Chuyển giao quyền Chủ Băng")
+                    await notify_ch_perm.set_permissions(
+                        new_mem,
+                        view_channel=True,
+                        send_messages=True,
+                        embed_links=True,
+                        attach_files=True,
+                        manage_messages=True,
+                        read_message_history=True,
+                        reason="Chuyển giao quyền Chủ Băng mới",
+                    )
+                except Exception:
+                    pass
+
+        # Thông báo vào kênh thông báo băng
+        text_ch = get_clan_notify_channel(interaction.guild, self.clan)
         if text_ch:
             embed = discord.Embed(
                 title="👑 CHUYỂN GIAO QUYỀN LỰC BĂNG ĐẢNG",
@@ -4657,7 +4690,7 @@ class ForceDeleteConfirmView(SafeView):
         await self.bot.db.delete_clan(clan["clan_id"])
 
         # 2. Xóa các kênh
-        for ch_key in ("text_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
+        for ch_key in ("text_channel_id", "notify_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
             ch_id = clan.get(ch_key)
             if ch_id:
                 ch = guild.get_channel(int(ch_id))
@@ -5144,7 +5177,7 @@ class BotOwnerDeleteClanConfirmView(SafeView):
         await self.bot.db.delete_clan_pet(clan["clan_id"])
         await self.bot.db.delete_clan(clan["clan_id"])
 
-        for ch_key in ("text_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
+        for ch_key in ("text_channel_id", "notify_channel_id", "log_channel_id", "voice_channel_id", "extra_voice_channel_id"):
             ch_id = clan.get(ch_key)
             if ch_id:
                 ch = guild.get_channel(int(ch_id))
@@ -5513,7 +5546,7 @@ class RecruitApplyButton(ui.DynamicItem[ui.Button], template=r"clan_recruit:appl
                 action="JOIN",
                 details=f"{interaction.user.display_name} gia nhập băng từ bảng tuyển thành viên (Mở Tự Do)."
             )
-            text_ch = guild.get_channel(int(clan["text_channel_id"])) if clan.get("text_channel_id") else None
+            text_ch = get_clan_notify_channel(guild, clan)
             if text_ch:
                 await send_clan_welcome_message(
                     text_ch,

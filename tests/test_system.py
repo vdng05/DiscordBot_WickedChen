@@ -778,8 +778,30 @@ async def run_tests():
     assert reconciled_cnt >= 0
     print("✅ 37. Hệ thống 10 Level, 5 Nhiệm Vụ Ngày, Thiệp Chào Mừng & Startup Sync hoạt động 100%.")
 
+    # Test 38: Kênh Thông Báo Clan (#thong-bao-clan) & quyền nhắn/xóa tin cho Chủ Clan
+    from utils.text_helper import build_clan_notify_overwrites, get_clan_notify_channel
+    from types import SimpleNamespace
+
+    fake_role = discord.Object(id=7001)
+    fake_leader = discord.Object(id=8001)
+    fake_guild = SimpleNamespace(
+        default_role=discord.Object(id=1),
+        me=discord.Object(id=2),
+        get_channel=lambda cid: f"ch_{cid}",
+    )
+    ow = build_clan_notify_overwrites(fake_guild, fake_role, fake_leader)
+    assert ow[fake_guild.default_role].view_channel is False
+    assert ow[fake_role].view_channel is True and ow[fake_role].send_messages is False
+    assert ow[fake_leader].send_messages is True and ow[fake_leader].manage_messages is True
+    await db.update_clan(clan_id, notify_channel_id="2099")
+    clan_with_notify = await db.get_clan_by_id(clan_id)
+    assert clan_with_notify["notify_channel_id"] == "2099"
+    assert (await db.get_clan_by_channel_id(2099))["clan_id"] == clan_id
+    assert get_clan_notify_channel(fake_guild, clan_with_notify) == "ch_2099"
+    print("✅ 38. Kênh #thong-bao-clan, phân quyền Chủ Băng (nhắn/xóa tin) & điều hướng thông báo bot hoạt động 100%.")
+
     print("=" * 60)
-    print("🎉 TẤT CẢ 37 BÀI KIỂM THỬ HỆ THỐNG ĐỀU VƯỢT QUA 100%! ")
+    print("🎉 TẤT CẢ 38 BÀI KIỂM THỬ HỆ THỐNG ĐỀU VƯỢT QUA 100%! ")
     print("=" * 60)
 
     # Dọn dẹp test db
